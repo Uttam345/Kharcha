@@ -1,0 +1,100 @@
+
+/* ---------- calculations ---------- */
+function taxNew(gross) {
+  const taxable = Math.max(0, gross - 75000);
+  const sl = [[4e5, 0], [8e5, .05], [12e5, .10], [16e5, .15], [2e6, .20], [24e5, .25], [Infinity, .30]];
+  let t = 0, lo = 0;
+  for (const [hi, r] of sl) { if (taxable > lo) t += (Math.min(taxable, hi) - lo) * r; lo = hi; }
+  if (taxable <= 12e5) t -= Math.min(t, 60000);
+  return {taxable, tax: Math.round(t * 1.04)};
+}
+const catById = id => S.cats.find(c => c.id === id);
+const catLimit = c => c.auto === 'emi' ? S.loans.reduce((a, l) => a + (+l.emi || 0), 0) : (+c.limit || 0);
+const needsLimit = () => S.cats.filter(c => c.type === 'need').reduce((a, c) => a + catLimit(c), 0);
+const wantsLimit = () => S.cats.filter(c => c.type === 'want').reduce((a, c) => a + catLimit(c), 0);
+const plannedSave = () => S.goals.reduce((a, g) => a + (+g.monthly || 0), 0);
+function homeCalc() {
+  const h = S.home, yrs = Math.max(0, (parse(h.date) - parse(today())) / (365.25 * 864e5));
+  const price = h.price * Math.pow(1 + h.growth, yrs), down = price * h.downPct, costs = price * h.costPct;
+  const loan = price - down, r = h.rate / 12, n = h.years * 12;
+  const emi = loan <= 0 ? 0 : (r ? loan * r / (1 - Math.pow(1 + r, -n)) : loan / n);
+  return {yrs, price, down, costs, upfront: down + costs, loan, emi, interest: emi * n - loan};
+}
+const nextRenewal = () => S.pols.map(p => p.renewal).filter(Boolean).sort()[0] || '';
+const goalSaved = g => (+g.opening || 0) + S.tx.reduce((a, t) => t.kind === 'sav' && t.goal === g.id ? a + t.amt : a, 0);
+function goalInfo(g) {
+  const saved = goalSaved(g);
+  let target = +g.target || 0, date = g.date || '';
+  if (g.link === 'emergency') target = (S.efMonths || 6) * needsLimit();
+  if (g.link === 'home') { target = homeCalc().upfront; date = S.home.date; }
+  if (g.link === 'insurance') { target = S.pols.reduce((a, p) => a + (+p.premium || 0), 0); date = nextRenewal(); }
+  const months = date ? Math.max(0, monthsBetween(new Date(), parse(date))) : 0;
+  const left = Math.max(0, target - saved);
+  const needed = target && date ? (left === 0 ? 0 : months ? left / months : left) : null;
+  let status = 'Open';
+  if (target) status = saved >= target ? 'Done' : needed === null ? 'Set a date' : (+g.monthly || 0) >= needed - .5 ? 'On track' : 'Behind';
+  return {saved, target, date, months, needed, status, p: target ? Math.min(1, saved / target) : 0};
+}
+function goalEta(g, i) {
+  if (!i.target || i.saved >= i.target || !(+g.monthly > 0)) return '';
+  return ' · at this pace: ' + mlabel(addM(mk(today()), Math.ceil((i.target - i.saved) / g.monthly)));
+}
+const PILL = {Done: 'good', 'On track': 'good', Behind: 'mid', Open: '', 'Set a date': 'warn'};
+function stats(m) {
+  const tx = S.tx.filter(t => mk(t.d) === m);
+  const spent = {};
+  let need = 0, want = 0, inc = 0, sav = 0;
+  for (const t of tx) {
+    if (t.kind === 'exp') { spent[t.cat] = (spent[t.cat] || 0) + t.amt; const c = catById(t.cat); if (c && c.type === 'need') need += t.amt; else want += t.amt; }
+    else if (t.kind === 'inc') inc += t.amt;
+    else sav += t.amt;
+  }
+  const income = (+S.me.takeHome || 0) + inc;
+  return {tx, spent, need, want, inc, sav, income, exp: need + want, left: income - need - want - sav};
+}
+function loanInfo(l) {
+  const left = Math.max(0, +l.monthsLeft || 0), emi = +l.emi || 0, pr = +l.principal || 0;
+  return {left, end: left ? addM(mk(today()), left) : '', total: emi * left, interest: Math.max(0, emi * left - pr), paid: l.paid === mk(today())};
+}
+const utilOf = c => c.limit ? (+c.outstanding || 0) / c.limit : 0;
+const utilState = u => u > S.rules.utilHigh ? ['High', 'bad'] : u > S.rules.utilWatch ? ['Watch', 'warn'] : ['Healthy', 'good'];
+function upcoming(horizon) {
+  const out = [];
+  S.loans.forEach(l => {
+    if (!(l.monthsLeft > 0)) return;
+    const d = dueDate(l.day || 1);
+    if (l.paid === mk(d)) return;
+    out.push({d, t: l.name, s: 'EMI', amt: +l.emi || 0});
+  });
+  S.cards.forEach(c => { if ((+c.outstanding || 0) > 0 && c.dueDay) out.push({d: dueDate(c.dueDay), t: c.name, s: 'Card bill', amt: +c.outstanding}); });
+  S.pols.forEach(p => { if (p.renewal) out.push({d: p.renewal, t: p.name, s: 'Renewal', amt: +p.premium || 0}); });
+  return out.filter(x => daysTo(x.d) <= horizon).sort((a, b) => a.d.localeCompare(b.d));
+}
+const assetsTotal = () => S.assets.reduce((a, x) => a + (+x.value || 0), 0);
+const liabTotal = () => S.loans.reduce((a, l) => a + (+l.principal || 0), 0) + S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0);
+
+/* ---------- shell: tabs + routing ---------- */
+const TABS = [['home', 'Home'], ['activity', 'Activity'], ['budget', 'Budget'], ['insights', 'Insights'], ['goals', 'Goals'], ['debts', 'Debts'], ['cover', 'Cover'], ['wealth', 'Wealth'], ['prefs', 'Settings']];
+const VIEWS = {};
+function drawTabs() {
+  $('#tabs').innerHTML = TABS.map(([id, l]) => `<button class="tab" data-go="${id}"${UI.tab === id ? ' aria-current="page"' : ''}>${l}</button>`).join('');
+  const cur = $('#tabs [aria-current]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({inline: 'center', block: 'nearest'});
+}
+function render() {
+  if (!S) return;
+  drawTabs();
+  const note = S.sample ? `<div class="note"><span>This is example data so you can see how everything fits. Your name and ₹7,00,000 salary are real; the rest is placeholder.</span><button class="btn sm" data-act="fresh">Start fresh</button></div>` : '';
+  $('#main').innerHTML = note + (VIEWS[UI.tab] || VIEWS.home)();
+}
+function go(tab) {
+  if (!VIEWS[tab]) tab = 'home';
+  UI.tab = tab; UI.q = '';
+  if (location.hash !== '#' + tab) { try { history.replaceState(null, '', '#' + tab); } catch (e) { location.hash = tab; } }
+  render(); window.scrollTo(0, 0);
+}
+const monthBar = () => `<div class="mon"><button class="ico" data-act="mprev" aria-label="Previous month">‹</button><span>${mlabel(UI.month)}</span><button class="ico" data-act="mnext" aria-label="Next month">›</button></div>`;
+const pill = (txt, cls) => `<span class="pill ${cls || ''}">${esc(txt)}</span>`;
+const bar = (p, tone) => `<div class="bar ${tone || ''}"><i style="width:${Math.max(0, Math.min(1, p)) * 100}%"></i></div>`;
+const spendTone = p => p > S.rules.danger ? 'bad' : p > 1 ? 'over' : '';
+const utilTone = u => u > S.rules.utilHigh ? 'bad' : u > S.rules.utilWatch ? 'over' : '';
+const KIND_COL = {need: 'var(--c-need)', want: 'var(--c-want)', sav: 'var(--c-save)', inc: 'var(--accent)'};

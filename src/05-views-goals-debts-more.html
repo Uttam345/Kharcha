@@ -1,0 +1,115 @@
+
+/* ---------- views: goals, debts, cover, wealth, settings ---------- */
+const kv = rows => `<dl class="kv" style="margin:12px 0 0">${rows.map(([a, b]) => `<dt>${a}</dt><dd class="n">${b}</dd>`).join('')}</dl>`;
+VIEWS.goals = () => {
+  const hc = homeCalc();
+  const cards = S.goals.map(g => {
+    const i = goalInfo(g);
+    const when = i.date ? 'by ' + dlabel(i.date) : 'no deadline';
+    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div class="grow"><div class="t">${esc(g.name)}</div><div class="sub">${when}${g.link ? ' · target set automatically' : ''}</div></div>${pill(i.status, PILL[i.status])}</div>
+      <div class="big n" style="margin-top:10px">${inr(i.saved)}${i.target ? ` <span class="muted" style="font-size:15px;font-weight:600">of ${inr(i.target)}</span>` : ''}</div>${i.target ? bar(i.p, 'sav') : ''}
+      <div class="sub" style="margin-top:8px">${i.needed !== null && i.target ? `needs ${inr(i.needed)}/mo · ` : ''}planned ${inr(g.monthly || 0)}/mo${goalEta(g, i)}</div>
+      <div class="acts"><button class="btn sm pri" data-act="goaladd" data-id="${g.id}">+ Add money</button><button class="btn sm" data-act="goalout" data-id="${g.id}">Withdraw</button><button class="btn sm" data-edit-goal="${g.id}">Edit</button></div></section>`;
+  }).join('');
+  return `<div class="sec"><span class="lbl">Savings goals</span><button class="btn sm" data-act="addgoal">+ New goal</button></div>
+  <div class="grid2">${cards}</div>
+  <section class="card"><div class="sec" style="margin:0"><span class="lbl">Home planner</span><button class="btn sm" data-act="edithome">Edit assumptions</button></div>
+    <div class="big n" style="margin-top:8px">${short(hc.upfront)} <span class="muted" style="font-size:15px;font-weight:600">cash needed upfront</span></div>
+    ${kv([['Price of the home today', inr(S.home.price)], [`Expected price in ${hc.yrs.toFixed(1)} years`, inr(hc.price)], [`Down payment (${pct(S.home.downPct)})`, inr(hc.down)], [`Registration and other costs (${pct(S.home.costPct)})`, inr(hc.costs)], ['Home loan', inr(hc.loan)], [`Monthly EMI (${(S.home.rate * 100).toFixed(2)}%, ${S.home.years} yrs)`, inr(hc.emi)], [`Take-home that keeps this EMI under ${pct(S.rules.emi)}`, inr(hc.emi / (S.rules.emi || .4)) + '/mo']])}
+    <div class="sub" style="margin-top:12px">Price growth, rates and costs are your assumptions, not forecasts. Stamp duty varies by state.</div></section>`;
+};
+
+VIEWS.debts = () => {
+  const th = +S.me.takeHome || 0, emis = S.loans.reduce((a, l) => a + (l.monthsLeft > 0 ? +l.emi || 0 : 0), 0), share = th ? emis / th : 0;
+  const totC = S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0), limC = S.cards.reduce((a, c) => a + (+c.limit || 0), 0), uC = limC ? totC / limC : 0, us = utilState(uC);
+  const loans = S.loans.map(l => {
+    const i = loanInfo(l);
+    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(l.name)}</div><div class="sub">${esc(l.lender || '')}</div></div>${i.paid ? pill('Paid this month', 'good') : i.left ? pill('EMI on the ' + l.day + 'th', '') : pill('Closed', 'good')}</div>
+      <div class="big n" style="margin-top:10px">${inr(l.principal)} <span class="muted" style="font-size:15px;font-weight:600">outstanding</span></div>
+      ${kv([['EMI', inr(l.emi) + ' / month'], ['Interest rate', (l.rate * 100).toFixed(2) + '%'], ['EMIs left', i.left + (i.end ? ' · ends ' + mlabel(i.end) : '')], ['Interest still to pay', inr(i.interest)]])}
+      <div class="acts"><button class="btn sm pri" data-act="emipaid" data-id="${l.id}"${i.paid || !i.left ? ' disabled' : ''}>Mark EMI paid</button><button class="btn sm" data-edit-loan="${l.id}">Edit</button></div></section>`;
+  }).join('') || '<div class="card empty">No loans. Add one to see payoff dates and interest.</div>';
+  const cards = S.cards.map(c => {
+    const u = utilOf(c), s = utilState(u), d = c.dueDay ? daysTo(dueDate(c.dueDay)) : null;
+    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(c.name)}</div><div class="sub">${esc(c.bank || '')}</div></div>${pill('Usage ' + pct(u) + ' · ' + s[0], s[1])}</div>
+      <div class="big n" style="margin-top:10px">${inr(c.outstanding)} <span class="muted" style="font-size:15px;font-weight:600">of ${inr(c.limit)}</span></div>${bar(u, utilTone(u))}
+      ${kv([['Statement day', c.stmtDay ? c.stmtDay + 'th' : '–'], ['Next due', d === null ? '–' : dlabel(dueDate(c.dueDay)) + ' · ' + inDays(d)]])}
+      <div class="acts"><button class="btn sm pri" data-act="cardpaid" data-id="${c.id}"${(+c.outstanding || 0) > 0 ? '' : ' disabled'}>Paid in full</button><button class="btn sm" data-edit-card="${c.id}">Edit</button></div></section>`;
+  }).join('') || '<div class="card empty">No cards. Add one to track usage and due dates.</div>';
+  return `
+  <section class="card"><div class="grid2" style="gap:12px">
+    <div><div class="lbl">Loan EMIs each month</div><div class="big n" style="margin-top:6px">${inr(emis)}</div><div style="margin-top:6px">${pill(pct(share) + ' of take-home' + (share > S.rules.emi ? ' · above ' + pct(S.rules.emi) : ''), share > S.rules.emi ? 'mid' : 'good')}</div></div>
+    <div><div class="lbl">Card usage</div><div class="big n" style="margin-top:6px">${pct(uC)}</div><div style="margin-top:6px">${pill(inr(totC) + ' of ' + inr(limC), us[1])}</div></div>
+  </div></section>
+  <div class="sec"><span class="lbl">Loans</span><button class="btn sm" data-act="addloan">+ Add loan</button></div><div class="grid2">${loans}</div>
+  <div class="sec"><span class="lbl">Credit cards</span><button class="btn sm" data-act="addcard">+ Add card</button></div><div class="grid2">${cards}</div>
+  <div class="sub" style="padding:0 2px">Log card purchases on the day you swipe. Use “Paid in full” for the bill so it is not counted twice.</div>`;
+};
+
+VIEWS.cover = () => {
+  const prem = S.pols.reduce((a, p) => a + (+p.premium || 0), 0), cov = S.pols.reduce((a, p) => a + (+p.cover || 0), 0), nr = nextRenewal();
+  const pols = S.pols.map(p => {
+    const d = p.renewal ? daysTo(p.renewal) : null;
+    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(p.name)}</div><div class="sub">${esc(p.insurer || '')}</div></div>${d === null ? '' : pill(d < 0 ? 'Overdue' : d <= 30 ? 'Due ' + inDays(d) : 'Renews ' + dlabel(p.renewal), d < 0 ? 'bad' : d <= 30 ? 'warn' : 'good')}</div>
+      <div class="big n" style="margin-top:10px">${short(p.cover)} <span class="muted" style="font-size:15px;font-weight:600">cover</span></div>
+      ${kv([['Premium', inr(p.premium) + ' / year'], ['Renewal', p.renewal ? dlabel(p.renewal) : '–'], ['Nominee', esc(p.nominee || '–')]])}
+      <div class="acts"><button class="btn sm pri" data-act="renewed" data-id="${p.id}">Renewed</button><button class="btn sm" data-edit-pol="${p.id}">Edit</button></div></section>`;
+  }).join('') || '<div class="card empty">No policies yet. Add health, term or any cover you hold.</div>';
+  return `<section class="card"><div class="grid2" style="gap:12px"><div><div class="lbl">Premiums a year</div><div class="big n" style="margin-top:6px">${inr(prem)}</div></div><div><div class="lbl">Total cover listed</div><div class="big n" style="margin-top:6px">${short(cov)}</div><div class="sub" style="margin-top:6px">${nr ? 'Next renewal ' + dlabel(nr) : ''}</div></div></div></section>
+  <div class="sec"><span class="lbl">Policies</span><button class="btn sm" data-act="addpol">+ Add policy</button></div><div class="grid2">${pols}</div>
+  <section class="card"><div class="lbl">Worth reviewing</div>
+    <div class="row"><div class="sub">Employer group health cover usually ends when you leave the job. A personal policy keeps cover continuous.</div></div>
+    <div class="row"><div class="sub">Term life matters most when someone depends on your income or a loan is co-signed. Premiums are lower when you buy young.</div></div>
+    <div class="row"><div class="sub">Check waiting periods, room-rent limits and co-pay before you buy. Keep nominees current on every policy.</div></div></section>`;
+};
+
+function nwChart() {
+  const pts = S.snaps.slice(-8).map(s => ({d: s.d, v: s.a - s.l}));
+  if (pts.length < 2) return '<div class="sub" style="margin-top:12px">Save a snapshot each month to see your net worth grow. Two or more are needed for a line.</div>';
+  const W = 300, H = 110, px = 10, lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)), rng = hi - lo || 1;
+  const xy = pts.map((p, i) => [px + i * (W - 2 * px) / (pts.length - 1), 18 + (1 - (p.v - lo) / rng) * 56]);
+  const last = xy[xy.length - 1];
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Net worth over time" style="margin-top:12px"><line x1="0" x2="${W}" y1="92" y2="92" stroke="var(--line)"/>
+    <polyline points="${xy.map(p => p.join(',')).join(' ')}" fill="none" stroke="var(--c-save)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${xy.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="9" fill="transparent"><title>${dlabel(pts[i].d)} · ${inr(pts[i].v)}</title></circle>`).join('')}
+    <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="var(--c-save)" stroke="var(--surface)" stroke-width="2"/>
+    <text class="cur" x="${last[0]}" y="${Math.max(11, last[1] - 9)}" text-anchor="end">${short(pts[pts.length - 1].v)}</text>
+    <text x="${px}" y="108">${dlabel(pts[0].d)}</text><text x="${W - px}" y="108" text-anchor="end">${dlabel(pts[pts.length - 1].d)}</text></svg>`;
+}
+VIEWS.wealth = () => {
+  const a = assetsTotal(), l = liabTotal();
+  return `<section class="card"><div class="lbl">Net worth</div><div class="h1 n" style="color:${a - l < 0 ? 'var(--c-danger)' : 'var(--ink)'}">${inr(a - l)}</div>
+    <div class="ink2">${inr(a)} owned · ${inr(l)} owed</div>${nwChart()}
+    <div class="acts"><button class="btn sm pri" data-act="snap">Save snapshot</button></div></section>
+  <div class="grid2">
+    <section class="card"><div class="sec" style="margin:0"><span class="lbl">What you own</span><button class="btn sm" data-act="addasset">+ Add</button></div>
+      ${S.assets.map(x => `<div class="row click" data-edit-asset="${x.id}"><div class="grow"><div class="t">${esc(x.name)}</div></div><div class="amt">${inr(x.value)}</div></div>`).join('') || '<div class="empty">Add savings, mutual funds, EPF, gold…</div>'}</section>
+    <section class="card"><div class="lbl">What you owe</div>
+      ${S.loans.map(x => `<div class="row"><div class="grow"><div class="t">${esc(x.name)}</div><div class="sub">Loan</div></div><div class="amt">${inr(x.principal)}</div></div>`).join('')}
+      ${S.cards.map(x => `<div class="row"><div class="grow"><div class="t">${esc(x.name)}</div><div class="sub">Card</div></div><div class="amt">${inr(x.outstanding)}</div></div>`).join('')}
+      ${S.loans.length + S.cards.length ? '' : '<div class="empty">Nothing owed. Loans and cards from Debts show up here.</div>'}</section>
+  </div>
+  ${S.snaps.length ? `<section class="card"><div class="lbl">Snapshots</div>${S.snaps.slice().reverse().slice(0, 8).map(s => `<div class="row"><div class="grow"><div class="t">${dlabel(s.d)}</div><div class="sub">${short(s.a)} owned · ${short(s.l)} owed</div></div><div class="amt">${inr(s.a - s.l)}</div></div>`).join('')}</section>` : ''}`;
+};
+
+VIEWS.prefs = () => {
+  const tx = taxNew(+S.me.gross || 0), r = S.rules;
+  return `
+  <div class="grid2">
+  <section class="card"><div class="sec" style="margin:0"><span class="lbl">You</span><button class="btn sm" data-act="editme">Edit</button></div>
+    ${kv([['Name', esc(S.me.name || '–')], ['Gross salary a year', inr(S.me.gross)], ['Take-home a month', inr(S.me.takeHome)]])}</section>
+  <section class="card"><div class="lbl">Income tax estimate</div>
+    ${kv([['Standard deduction', inr(75000)], ['Taxable income', inr(tx.taxable)], ['Estimated tax a year', inr(tx.tax)], ['Per month', inr(tx.tax / 12)]])}
+    <div class="sub" style="margin-top:12px">New regime, FY 2026-27: nil up to ₹4 lakh, rebate up to ₹60,000 when taxable income is ₹12 lakh or less. Salary only; confirm with a CA.</div></section>
+  <section class="card"><div class="sec" style="margin:0"><span class="lbl">Rules of thumb</span><button class="btn sm" data-act="editrules">Edit</button></div>
+    ${kv([['Needs / wants / savings', pct(r.needs) + ' / ' + pct(r.wants) + ' / ' + pct(r.save)], ['EMIs at most', pct(r.emi) + ' of take-home'], ['Card usage: watch / high', pct(r.utilWatch) + ' / ' + pct(r.utilHigh)], ['Danger zone above', pct(r.danger) + ' of a limit'], ['Emergency fund', (S.efMonths || 6) + ' months of needs']])}</section>
+  <section class="card"><div class="lbl">Your data</div>
+    <div class="sub" style="margin-top:6px">${dbc ? 'Saved to your private space and synced across your devices. Only you can read it.' : 'Saved on this device only. Export a backup now and then.'}</div>
+    <div class="acts"><button class="btn sm pri" data-act="report">Share report</button><button class="btn sm" data-act="exp-json">Backup (JSON)</button><button class="btn sm" data-act="exp-tx">Transactions (CSV)</button><button class="btn sm" data-act="exp-goals">Goals (CSV)</button><button class="btn sm" data-act="exp-debts">Debts (CSV)</button><button class="btn sm" data-act="exp-cover">Insurance (CSV)</button></div>
+    <div class="acts"><label class="btn sm" for="stmt" style="cursor:pointer">Import statement (CSV)</label><button class="btn sm" data-act="imp-rules">Category rules</button><label class="btn sm" for="imp" style="cursor:pointer">Restore from backup</label><input id="imp" type="file" accept=".json,application/json" hidden></div></section>
+  <section class="card"><div class="lbl">Shortcuts</div>
+    ${kv([['Add a transaction', '<kbd>N</kbd>'], ['Switch section', '<kbd>1</kbd>–<kbd>9</kbd>'], ['Search activity', '<kbd>/</kbd>'], ['Close a sheet', '<kbd>Esc</kbd>']])}
+</section>
+  <section class="card danger"><div class="lbl">Danger zone</div><div class="sub" style="margin-top:6px">Deletes every entry, loan, card, policy and goal${dbc ? ', including your synced copy' : ''}. Export a backup first.</div><div class="acts"><button class="btn sm dng" data-act="wipe">Delete all my data</button></div></section>
+  </div>`;
+};

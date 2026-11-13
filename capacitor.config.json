@@ -1,0 +1,23 @@
+{
+  "appId": "app.kharcha",
+  "appName": "Kharcha",
+  "webDir": "www",
+  "backgroundColor": "#0d0e12",
+  "android": {
+    "backgroundColor": "#0d0e12",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 300,
+      "launchAutoHide": true,
+      "backgroundColor": "#0d0e12",
+      "showSpinner": false
+    }
+  }
+}

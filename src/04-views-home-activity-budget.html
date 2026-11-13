@@ -1,0 +1,98 @@
+
+/* ---------- views: home, activity, budget ---------- */
+function barPath(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function spendChart() {
+  const ms = [-5, -4, -3, -2, -1, 0].map(k => addM(UI.month, k));
+  const tot = ms.map(m => stats(m).exp), max = Math.max(1, ...tot);
+  const W = 300, H = 118, base = 92, bw = 32, step = W / 6;
+  const bars = ms.map((m, i) => {
+    const h = Math.max(tot[i] ? 3 : 0, tot[i] / max * 68), x = i * step + (step - bw) / 2, cur = i === 5;
+    return (tot[i] ? `<path d="${barPath(x, base - h, bw, h, 4)}" fill="${cur ? 'var(--c-need)' : 'var(--line-2)'}"><title>${mlabel(m)} · ${inr(tot[i])}</title></path>` : '') +
+      (cur && tot[i] ? `<text class="cur" x="${x + bw / 2}" y="${base - h - 6}" text-anchor="middle">${short(tot[i])}</text>` : '') +
+      `<text class="${cur ? 'cur' : ''}" x="${x + bw / 2}" y="${base + 16}" text-anchor="middle">${MN[+m.slice(5) - 1]}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Spending over the last six months"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>${bars}</svg>`;
+}
+VIEWS.home = () => {
+  const m = UI.month, st = stats(m), cur = m === mk(today()), now = new Date();
+  const hi = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  const dim = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), dleft = cur ? dim - now.getDate() + 1 : 0;
+  const total = Math.max(st.income, st.need + st.want + st.sav, 1), rest = Math.max(0, st.income - st.need - st.want - st.sav);
+  const seg = (v, c) => v > 0 ? `<i style="flex:${v / total};background:${c}"></i>` : '';
+  const planned = needsLimit() + wantsLimit();
+  const up = upcoming(30);
+  return `
+  <section class="card">
+    <div class="sec" style="margin:0"><span class="lbl">${esc(hi)}, ${esc(S.me.name || 'there')}</span>${monthBar()}</div>
+    <div class="h1 n" style="color:${st.left < 0 ? 'var(--c-danger)' : 'var(--ink)'}">${inr(st.left)}</div>
+    <div class="ink2">left this month${cur && dleft > 0 && st.left > 0 ? ` · about <b class="n">${inr(st.left / dleft)}</b> a day for ${dleft} more day${dleft > 1 ? 's' : ''}` : st.left < 0 ? ' · you are over what you earn this month' : ''}</div>
+    <div class="stack" role="img" aria-label="Where this month's income went">${seg(st.need, 'var(--c-need)')}${seg(st.want, 'var(--c-want)')}${seg(st.sav, 'var(--c-save)')}${seg(rest, 'var(--line)')}</div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--c-need)"></i>Needs <b class="n">${inr(st.need)}</b></span>
+      <span><i class="sw" style="background:var(--c-want)"></i>Wants <b class="n">${inr(st.want)}</b></span>
+      <span><i class="sw" style="background:var(--c-save)"></i>Saved <b class="n">${inr(st.sav)}</b></span>
+      <span><i class="sw" style="background:var(--line)"></i>Left <b class="n">${inr(rest)}</b></span>
+    </div>
+    <div class="row" style="margin-top:14px;align-items:flex-start"><div class="grow"><div class="sub">Spent vs planned</div>${bar(planned ? st.exp / planned : 0, spendTone(planned ? st.exp / planned : 0))}</div><div class="right amt">${inr(st.exp)} <span class="muted">/ ${inr(planned)}</span></div></div>
+  </section>
+  <div class="grid2">
+    <section class="card"><div class="lbl">Coming up · 30 days</div>
+      ${up.length ? up.map(x => { const d = daysTo(x.d); return `<div class="row"><div class="grow"><div class="t">${esc(x.t)}</div><div class="sub">${x.s} · ${dlabel(x.d)}</div></div><div class="right"><div class="amt">${inr(x.amt)}</div>${pill(d < 0 ? 'Overdue' : inDays(d), d < 0 ? 'bad' : d <= 3 ? 'warn' : '')}</div></div>`; }).join('') : '<div class="empty">Nothing due in the next 30 days.</div>'}
+    </section>
+    <section class="card"><div class="lbl">Spending · last 6 months</div><div style="margin-top:10px">${spendChart()}</div></section>
+  </div>
+  <section class="card"><div class="sec" style="margin:0 0 4px"><span class="lbl">Goals</span><button class="btn sm" data-go="goals">All goals</button></div>
+    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:8px">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
+  </section>`;
+};
+
+const catName = t => t.kind === 'exp' ? (catById(t.cat) || {name: 'Other'}).name : t.kind === 'inc' ? 'Income' : ((S.goals.find(g => g.id === t.goal) || {name: 'Savings'}).name);
+function txList() {
+  const q = UI.q.trim().toLowerCase();
+  const tx = stats(UI.month).tx.filter(t => !q || (t.note + ' ' + catName(t) + ' ' + (t.mode || '')).toLowerCase().includes(q));
+  if (!tx.length) return `<div class="empty">${q ? 'No matches.' : 'Nothing logged this month. Press <kbd>N</kbd> or tap + to add.'}</div>`;
+  const by = {};
+  tx.forEach(t => (by[t.d] = by[t.d] || []).push(t));
+  return Object.keys(by).sort().reverse().map(d => {
+    const spent = by[d].reduce((a, t) => t.kind === 'exp' ? a + t.amt : a, 0);
+    return `<div class="day"><span>${dlabel(d)}</span><span class="n">${spent ? '−' + inr(spent) : ''}</span></div>` + by[d].map(t => {
+      const c = t.kind === 'exp' ? catById(t.cat) : null, col = t.kind === 'exp' ? KIND_COL[c ? c.type : 'want'] : KIND_COL[t.kind];
+      const sign = t.kind === 'exp' ? '−' : t.amt < 0 ? '−' : '+';
+      return `<div class="row click" data-edit-tx="${t.id}"><i class="dot" style="background:${col}"></i><div class="grow"><div class="t">${esc(t.note || catName(t))}</div><div class="sub">${esc(catName(t))}${t.mode ? ' · ' + esc(t.mode) : ''}${t.rv ? ' · <span style="color:var(--c-over)">review category</span>' : ''}</div></div><div class="amt">${sign}${inr(Math.abs(t.amt))}</div></div>`;
+    }).join('');
+  }).join('');
+}
+VIEWS.activity = () => {
+  const st = stats(UI.month);
+  return `<section class="card"><div class="sec" style="margin:0 0 12px"><span class="lbl">${st.tx.length} entr${st.tx.length === 1 ? 'y' : 'ies'}</span>${monthBar()}</div>
+    <div class="search"><input id="q" class="in" type="search" placeholder="Search notes, categories, UPI…" value="${esc(UI.q)}" autocomplete="off"><label class="btn sm" for="stmt" style="cursor:pointer;flex:none">Import statement</label></div>
+    <div id="txlist">${txList()}</div></section>`;
+};
+
+VIEWS.budget = () => {
+  const th = +S.me.takeHome || 0, st = stats(UI.month);
+  const nl = needsLimit(), wl = wantsLimit(), sl = plannedSave(), free = th - nl - wl - sl;
+  const share = v => th ? v / th : 0;
+  const rows = [
+    ['Needs', nl, st.need, S.rules.needs, 'need', share(nl) > S.rules.needs],
+    ['Wants', wl, st.want, S.rules.wants, 'want', share(wl) > S.rules.wants],
+    ['Savings', sl, st.sav, S.rules.save, 'sav', share(sl) < S.rules.save]
+  ].map(([n, pl, ac, g, k, bad]) => `<div class="row" style="align-items:flex-start"><i class="dot" style="background:${KIND_COL[k]};margin-top:5px"></i><div class="grow"><div class="t">${n}</div><div class="sub">planned ${pct(share(pl))} of take-home · guideline ${pct(g)}</div>${bar(pl ? ac / pl : 0, k === 'sav' ? 'sav' : spendTone(pl ? ac / pl : 0))}</div><div class="right"><div class="amt">${inr(ac)} <span class="muted">/ ${inr(pl)}</span></div>${pill(k === 'sav' ? (bad ? 'Below target' : 'On target') : (bad ? 'Above guideline' : 'Within guideline'), bad ? 'mid' : 'good')}</div></div>`).join('');
+  const list = type => S.cats.filter(c => c.type === type).map(c => {
+    const lim = catLimit(c), sp = st.spent[c.id] || 0;
+    return `<div class="row click" data-edit-cat="${c.id}" style="align-items:flex-start"><div class="grow"><div class="t">${esc(c.name)}</div><div class="sub">${c.auto ? 'set automatically from your loans' : 'monthly limit'}</div>${bar(lim ? sp / lim : 0, spendTone(lim ? sp / lim : 0))}</div><div class="amt">${inr(sp)} <span class="muted">/ ${inr(lim)}</span></div></div>`;
+  }).join('');
+  return `
+  <section class="card"><div class="sec" style="margin:0"><span class="lbl">Monthly take-home</span>${monthBar()}</div>
+    <div class="big n" style="margin-top:8px">${inr(th)}</div>
+    <div class="sub">${free >= 0 ? `${inr(free)} not yet planned` : `<b style="color:var(--c-danger)">${inr(-free)} over</b> what you take home`}</div>
+    <div class="acts"><button class="btn sm" data-act="editme">Edit take-home</button></div></section>
+  <section class="card"><div class="lbl">Needs · Wants · Savings</div>${rows}<div class="keys"><span><i class="sw" style="background:var(--c-need)"></i>Within budget</span><span><i class="sw" style="background:var(--c-over)"></i>Out of budget</span><span><i class="sw" style="background:var(--c-danger)"></i>Danger zone, over ${pct(S.rules.danger)}</span><span><i class="sw" style="background:var(--c-save)"></i>Savings</span></div></section>
+  <div class="grid2">
+    <section class="card"><div class="sec" style="margin:0"><span class="lbl">Needs</span><button class="btn sm" data-act="addcat" data-type="need">+ Add</button></div>${list('need')}</section>
+    <section class="card"><div class="sec" style="margin:0"><span class="lbl">Wants</span><button class="btn sm" data-act="addcat" data-type="want">+ Add</button></div>${list('want')}</section>
+  </div>`;
+};

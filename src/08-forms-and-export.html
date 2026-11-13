@@ -1,0 +1,147 @@
+
+/* ---------- sheets and forms ---------- */
+let FORM = null, CONFIRM = null, toastT = 0, SHEET_H = false, BACKING = false;
+const HIST = !!window.__standalone;
+const LAST = {cat: 'food', mode: 'UPI'};
+const MODES = ['UPI', 'Debit card', 'Credit card', 'Cash', 'Net banking'];
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2400);
+}
+function sheet(html) {
+  const ov = $('#ov');
+  if (HIST && ov.hidden && !SHEET_H) { try { history.pushState({k: 'sheet'}, ''); SHEET_H = true; } catch (e) {} }
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false;
+  const f = ov.querySelector('input:not([type=hidden]),select,textarea'); if (f) f.focus();
+}
+function closeSheet() {
+  const ov = $('#ov'); ov.hidden = true; ov.innerHTML = ''; FORM = null; CONFIRM = null;
+  if (SHEET_H) { SHEET_H = false; BACKING = true; try { history.back(); } catch (e) { BACKING = false; } }
+}
+function confirmSheet(msg, label, fn) {
+  CONFIRM = fn;
+  sheet(`<div class="hd"><h2 class="h2">${esc(label)}</h2><button class="ico" data-act="close" aria-label="Close">✕</button></div><p class="ink2">${esc(msg)}</p><div class="acts"><span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn dng" data-act="cfm">${esc(label)}</button></div>`);
+}
+function showText(title, text) {
+  sheet(`<div class="hd"><h2 class="h2">${esc(title)}</h2><button class="ico" data-act="close" aria-label="Close">✕</button></div><p class="sub">Direct download isn't available here. Copy this and save it as a file.</p><textarea id="ta" class="in" readonly>${esc(text)}</textarea><div class="acts"><span class="grow"></span><button class="btn pri" data-act="copyta">Copy</button></div>`);
+}
+function fieldHtml(f, v) {
+  const val = v[f.k], id = 'f-' + f.k;
+  if (f.t === 'amount') return `<div class="amtbox"><span>₹</span><input id="${id}" data-k="${f.k}" inputmode="decimal" autocomplete="off" placeholder="0" value="${val ? esc(val) : ''}"></div>`;
+  if (f.t === 'seg') return `<div class="f"><div class="seg">${f.opts.map(([k, l]) => `<button type="button" class="${val === k ? 'on' : ''}" data-seg="${f.k}" data-val="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
+  if (f.t === 'chips') return `<div class="f"><label>${esc(f.label)}</label><div class="chips">${f.opts.map(([k, l]) => `<button type="button" class="chip${val === k ? ' on' : ''}" data-seg="${f.k}" data-val="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
+  let inner;
+  if (f.t === 'area') inner = `<textarea id="${id}" class="in" data-k="${f.k}" spellcheck="false">${esc(val ?? '')}</textarea>`;
+  else if (f.t === 'select') inner = `<select id="${id}" class="in" data-k="${f.k}">${f.opts.map(o => `<option${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else {
+    const shown = f.t === 'pct' && val !== '' && val != null ? String(+(val * 100).toFixed(2)) : (val ?? '');
+    inner = `<input id="${id}" class="in" data-k="${f.k}" type="${f.t === 'date' ? 'date' : 'text'}"${f.t === 'num' || f.t === 'pct' ? ' inputmode="decimal"' : ''} placeholder="${esc(f.ph || '')}" value="${esc(shown)}" autocomplete="off">`;
+  }
+  return `<div class="f"><label for="${id}">${esc(f.label)}</label>${inner}</div>`;
+}
+function drawForm() {
+  const c = FORM;
+  sheet(`<div class="hd"><h2 class="h2">${esc(c.title)}</h2><button class="ico" data-act="close" aria-label="Close">✕</button></div>` +
+    c.fields.filter(f => !f.show || f.show(c.v)).map(f => fieldHtml(f, c.v)).join('') +
+    `<div class="acts">${c.onDelete ? '<button class="btn dng" data-act="fdel">Delete</button>' : ''}<span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="fsave">${esc(c.saveLabel || 'Save')}</button></div>`);
+}
+function openForm(cfg) { FORM = cfg; drawForm(); }
+function readForm() {
+  const out = {...FORM.v};
+  FORM.fields.forEach(f => {
+    const el = $('#f-' + f.k); if (!el) return;
+    const x = el.value;
+    out[f.k] = f.t === 'amount' ? sumExpr(x) : f.t === 'num' ? num(x) : f.t === 'pct' ? num(x) / 100 : f.t === 'date' || f.t === 'area' ? x : x.trim();
+  });
+  return out;
+}
+function formSave() {
+  const v = readForm();
+  if (FORM.onSave(v) === false) return;
+  closeSheet();
+}
+function openEntity(title, key, fields, defaults, id, extra) {
+  const ex = id ? S[key].find(x => x.id === id) : null;
+  openForm({
+    title: (ex ? 'Edit ' : 'Add ') + title, fields, v: ex ? {...ex} : {...defaults},
+    onSave: v => {
+      if (fields.some(f => f.req && !String(v[f.k] || '').trim())) { toast('Add a name first'); return false; }
+      if (ex) Object.assign(ex, v); else S[key].push({...v, id: uid8()});
+      commit(true);
+    },
+    onDelete: ex && !(extra && extra.noDelete && extra.noDelete(ex)) ? () => { S[key] = S[key].filter(x => x !== ex); commit(true); } : null
+  });
+}
+const T = (k, label, ph, req) => ({k, label, t: 'text', ph, req});
+const N = (k, label, ph) => ({k, label, t: 'num', ph});
+const P = (k, label) => ({k, label: label + ' (%)', t: 'pct'});
+const D = (k, label) => ({k, label, t: 'date'});
+
+/* ---------- transaction sheet ---------- */
+function openTx(p) {
+  const ex = p.id ? S.tx.find(t => t.id === p.id) : null;
+  if (!catById(LAST.cat)) LAST.cat = (S.cats[0] || {}).id;
+  const v = ex
+    ? {kind: ex.kind, amt: Math.abs(ex.amt), cat: ex.cat || LAST.cat, goal: ex.goal || (S.goals[0] || {}).id, dir: ex.amt < 0 ? 'out' : 'in', note: ex.note || '', d: ex.d, mode: ex.mode || LAST.mode}
+    : {kind: p.kind || 'exp', amt: '', cat: LAST.cat, goal: p.goal || (S.goals[0] || {}).id, dir: p.dir || 'in', note: '', d: today(), mode: LAST.mode};
+  openForm({
+    title: ex ? 'Edit entry' : 'Add', v, saveLabel: ex ? 'Save' : 'Add',
+    fields: [
+      {k: 'kind', t: 'seg', opts: [['exp', 'Expense'], ['inc', 'Income'], ['sav', 'Save']]},
+      {k: 'amt', t: 'amount'},
+      {k: 'cat', t: 'chips', label: 'Category', opts: S.cats.map(c => [c.id, c.name]), show: x => x.kind === 'exp'},
+      {k: 'goal', t: 'chips', label: 'Goal', opts: S.goals.map(g => [g.id, g.name]), show: x => x.kind === 'sav'},
+      {k: 'dir', t: 'seg', opts: [['in', 'Add to goal'], ['out', 'Withdraw']], show: x => x.kind === 'sav'},
+      {k: 'note', t: 'text', label: 'Note', ph: 'Optional'},
+      {k: 'd', t: 'date', label: 'Date'},
+      {k: 'mode', t: 'select', label: 'Paid with', opts: MODES, show: x => x.kind !== 'sav'}
+    ],
+    onSave: x => {
+      if (!(x.amt > 0)) { toast('Enter an amount'); return false; }
+      if (x.kind === 'sav' && !x.goal) { toast('Add a goal first'); return false; }
+      const t = {id: ex ? ex.id : uid8(), d: x.d || today(), kind: x.kind, amt: x.kind === 'sav' && x.dir === 'out' ? -x.amt : x.amt, note: x.note, mode: x.kind === 'sav' ? '' : x.mode};
+      if (x.kind === 'exp') t.cat = x.cat;
+      if (x.kind === 'sav') t.goal = x.goal;
+      const months = new Set([mk(t.d)]);
+      if (ex) { months.add(mk(ex.d)); S.tx = S.tx.filter(y => y.id !== ex.id); }
+      S.tx.push(t); S.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
+      if (x.kind === 'exp') { LAST.cat = x.cat; LAST.mode = x.mode; }
+      commit(false, [...months]); toast(ex ? 'Updated' : 'Added ' + inr(x.amt));
+    },
+    onDelete: ex ? () => { S.tx = S.tx.filter(y => y.id !== ex.id); commit(false, [mk(ex.d)]); toast('Deleted'); } : null
+  });
+}
+
+/* ---------- exports ---------- */
+const csvCell = c => { const s = String(c ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const toCsv = rows => '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\n');
+async function saveFile(filename, data) {
+  if (window.__nativeSave) { try { const msg = await window.__nativeSave(filename, data); if (msg) toast(msg); return; } catch (e) { if (e && e.cancelled) return; } }
+  let dl = null;
+  try { dl = window.claude && claude.use ? await claude.use('downloads') : null; } catch (e) {}
+  if (!dl) { showText(filename, data); return; }
+  try { await dl.save({filename, data}); toast('Saved ' + filename); }
+  catch (e) { if (e && e.code === 'declined') return; showText(filename, data); }
+}
+const EXPORTS = {
+  'exp-json': () => saveFile(`kharcha-backup-${today()}.json`, JSON.stringify({app: 'kharcha', exported: new Date().toISOString(), ...S}, null, 2)),
+  'exp-tx': () => saveFile(`kharcha-transactions-${today()}.csv`, toCsv([['Date', 'Type', 'Category', 'Amount', 'Note', 'Paid with'], ...S.tx.slice().reverse().map(t => [t.d, {exp: 'Expense', inc: 'Income', sav: 'Saving'}[t.kind], catName(t), t.amt, t.note, t.mode])])),
+  'exp-goals': () => saveFile(`kharcha-goals-${today()}.csv`, toCsv([['Goal', 'Saved', 'Target', 'Deadline', 'Planned monthly', 'Needed monthly', 'Status'], ...S.goals.map(g => { const i = goalInfo(g); return [g.name, Math.round(i.saved), Math.round(i.target), i.date, g.monthly || 0, i.needed === null ? '' : Math.round(i.needed), i.status]; })])),
+  'exp-debts': () => saveFile(`kharcha-debts-${today()}.csv`, toCsv([['Kind', 'Name', 'Lender or bank', 'Outstanding', 'Limit', 'EMI', 'Rate %', 'EMIs left', 'Due day'], ...S.loans.map(l => ['Loan', l.name, l.lender, l.principal, '', l.emi, +(l.rate * 100).toFixed(2), l.monthsLeft, l.day]), ...S.cards.map(c => ['Card', c.name, c.bank, c.outstanding, c.limit, '', '', '', c.dueDay])])),
+  'exp-cover': () => saveFile(`kharcha-insurance-${today()}.csv`, toCsv([['Policy', 'Insurer', 'Cover', 'Annual premium', 'Renewal', 'Nominee'], ...S.pols.map(p => [p.name, p.insurer, p.cover, p.premium, p.renewal, p.nominee])]))
+};
+function importFile(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    try {
+      const o = JSON.parse(fr.result);
+      if (!o || o.app !== 'kharcha' || !Array.isArray(o.tx) || !Array.isArray(o.goals)) throw 0;
+      confirmSheet(`Replace everything with this backup (${o.tx.length} entries, ${o.goals.length} goals)? Your current data will be overwritten.`, 'Restore backup', () => {
+        const months = new Set([...S.tx, ...o.tx].map(x => mk(x.d)));
+        delete o.app; delete o.exported; S = normalize(o); S.sample = false;
+        commit(true, [...months]); toast('Backup restored');
+      });
+    } catch (e) { toast("That file isn't a Kharcha backup"); }
+  };
+  fr.readAsText(file);
+}

@@ -1,0 +1,147 @@
+
+/* ---------- statement import (bank / UPI / card CSV) ---------- */
+const DEFAULT_RULES = `# keywords, separated by commas -> category name. First match wins.
+swiggy, zomato, eatsure, dominos, mcdonald, kfc, starbucks, cafe -> Eating out
+blinkit, zepto, bigbasket, instamart, dmart, jiomart, grocer -> Groceries & food
+uber, ola, rapido, redbus, irctc, metro, fastag, petrol, fuel, indigo -> Transport
+netflix, spotify, hotstar, prime video, youtube, apple.com, google play, jiocinema -> Subscriptions
+amazon, flipkart, myntra, ajio, nykaa, meesho -> Shopping
+jio, airtel, vodafone, bsnl, act fibernet, bescom, electricity, broadband, recharge -> Utilities & internet
+apollo, pharmeasy, 1mg, medplus, hospital, clinic, pharmacy -> Health
+rent, nobroker -> Rent / PG
+emi, loan -> Loan EMIs
+bookmyshow, pvr, inox, movie -> Outings`;
+let IMP = null;
+const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const head = text.split(/\r?\n/, 6).join('\n');
+  const delim = [',', ';', '\t', '|'].map(d => [d, head.split(d).length - 1]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === delim) { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim() !== ''));
+}
+function pDate(s) {
+  s = String(s || '').trim(); let m;
+  const ok = (y, mo, d) => mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? `${y}-${pad(mo)}-${pad(d)}` : '';
+  if ((m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/))) return ok(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/))) return ok(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  if ((m = s.match(/^(\d{1,2})[\s-]([A-Za-z]{3})[a-z]*[\s,-]+(\d{2,4})/))) { const mi = MN.findIndex(x => x.toLowerCase() === m[2].toLowerCase()); return mi < 0 ? '' : ok(+m[3] < 100 ? 2000 + +m[3] : +m[3], mi + 1, +m[1]); }
+  return '';
+}
+function pAmt(s) {
+  s = String(s || '').trim(); if (!s) return null;
+  let dir = '', m = s.match(/\b(cr|dr)\b\.?\s*$/i) || s.match(/^(cr|dr)\b/i);
+  if (m) { dir = m[1].toLowerCase(); s = s.replace(m[0], ''); }
+  const neg = /^\(.*\)$/.test(s.trim()) || /^-/.test(s.trim()), v = parseFloat(s.replace(/[^0-9.]/g, ''));
+  return isFinite(v) ? {v, neg, dir} : null;
+}
+function readStatement(text) {
+  const rows = parseCSV(text), norm = x => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
+  for (let hi = 0; hi < Math.min(rows.length, 40); hi++) {
+    const h = rows[hi].map(norm);
+    const di = h.findIndex(x => /date|dt$/.test(x) && !/value/.test(x)), vi = h.findIndex(x => /date/.test(x));
+    const dcol = di >= 0 ? di : vi;
+    const deb = h.findIndex(x => /withdrawal|debit|^dr$|paidout|moneyout/.test(x)), cre = h.findIndex(x => /deposit|credit|^cr$|paidin|moneyin/.test(x));
+    const amt = h.findIndex(x => /^(transaction)?amount|^amt$/.test(x)), typ = h.findIndex(x => /^(drcr|crdr|type|transactiontype)$/.test(x));
+    const dsc = h.findIndex(x => /narration|description|particulars|details|remarks|merchant|payee/.test(x));
+    if (dcol < 0 || (deb < 0 && cre < 0 && amt < 0)) continue;
+    const out = [];
+    for (const r of rows.slice(hi + 1)) {
+      const d = pDate(r[dcol]); if (!d) continue;
+      let o = 0, i = 0;
+      if (deb >= 0 || cre >= 0) { o = (pAmt(r[deb]) || {v: 0}).v; i = (pAmt(r[cre]) || {v: 0}).v; }
+      else {
+        const a = pAmt(r[amt]); if (!a) continue;
+        const t = typ >= 0 ? String(r[typ] || '').toLowerCase() : '';
+        const credit = /cr/.test(t) ? true : /dr|debit|withdraw/.test(t) ? false : a.dir ? a.dir === 'cr' : !a.neg;
+        if (credit) i = a.v; else o = a.v;
+      }
+      if (!(o > 0 || i > 0)) continue;
+      out.push({d, desc: String(r[dsc >= 0 ? dsc : (dcol + 1)] || '').replace(/\s+/g, ' ').trim() || 'Statement entry', out: o, in: i});
+    }
+    if (out.length) return out;
+  }
+  return [];
+}
+function parseRules(text) {
+  const out = [];
+  String(text || '').split(/\r?\n/).forEach(line => {
+    line = line.trim(); if (!line || line[0] === '#' || !line.includes('->')) return;
+    const [k, name] = line.split('->'), c = S.cats.find(x => x.name.toLowerCase() === name.trim().toLowerCase());
+    if (c) out.push({kws: k.split(',').map(x => x.trim().toLowerCase()).filter(Boolean), cat: c.id});
+  });
+  return out;
+}
+function matchCat(desc, rules) {
+  const l = desc.toLowerCase();
+  for (const r of rules) for (const k of r.kws) {
+    if (k.length <= 4 ? new RegExp('\\b' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(l) : l.includes(k)) return r.cat;
+  }
+  return '';
+}
+function buildItems() {
+  const rules = parseRules(S.stmtRules), have = new Set(S.tx.map(t => t.h).filter(Boolean)), seen = {};
+  const fb = (catById('misc') || S.cats.find(c => c.type === 'want') || S.cats[0] || {}).id;
+  const items = []; let dups = 0;
+  for (const r of IMP.rows) {
+    const isOut = r.out > 0, v = isOut ? r.out : r.in;
+    if (!isOut && IMP.acct === 'card') continue;
+    const key = r.d + '|' + v + '|' + r.desc.toLowerCase().slice(0, 40) + '|' + (isOut ? 'o' : 'i');
+    seen[key] = (seen[key] || 0) + 1;
+    const h = hash(key + '#' + seen[key]);
+    if (have.has(h)) { dups++; continue; }
+    const cat = isOut ? matchCat(r.desc, rules) : '';
+    const t = {id: uid8(), d: r.d, kind: isOut ? 'exp' : 'inc', amt: v, note: r.desc.slice(0, 60), mode: IMP.acct === 'card' ? 'Credit card' : 'Net banking', h};
+    if (isOut) { t.cat = cat || fb; if (!cat) t.rv = 1; }
+    items.push(t);
+  }
+  return {items, dups};
+}
+function showImport() {
+  const {items, dups} = buildItems(), ex = items.filter(t => t.kind === 'exp'), inc = items.filter(t => t.kind === 'inc');
+  const ds = IMP.rows.map(r => r.d).sort(), tot = a => a.reduce((s, t) => s + t.amt, 0), rv = ex.filter(t => t.rv).length;
+  IMP.items = items;
+  sheet(`<div class="hd"><h2 class="h2">Import statement</h2><button class="ico" data-act="close" aria-label="Close">✕</button></div>
+    <p class="sub" style="margin:6px 0 12px">${esc(IMP.name)} · ${IMP.rows.length} rows · ${dlabel(ds[0])} to ${dlabel(ds[ds.length - 1])}</p>
+    <div class="seg"><button type="button" class="${IMP.acct === 'bank' ? 'on' : ''}" data-act="imp-acct" data-val="bank">Bank account</button><button type="button" class="${IMP.acct === 'card' ? 'on' : ''}" data-act="imp-acct" data-val="card">Credit card</button></div>
+    ${kv([['Spending to add', ex.length + ' · ' + inr(tot(ex))], ['Money in (as income)', inc.length + ' · ' + inr(tot(inc))], ['Already imported, skipped', dups], ['Need a category check', rv]])}
+    ${S.sample ? '<div class="sub" style="margin-top:10px">This also clears the example entries.</div>' : ''}
+    <div style="margin-top:12px">${items.slice(0, 5).map(t => `<div class="row"><div class="grow"><div class="t">${esc(t.note)}</div><div class="sub">${dlabel(t.d)} · ${esc(t.kind === 'exp' ? (catById(t.cat) || {name: 'Other'}).name : 'Income')}${t.rv ? ' · review' : ''}</div></div><div class="amt">${t.kind === 'exp' ? '−' : '+'}${inr(t.amt)}</div></div>`).join('')}</div>
+    <div class="acts"><button class="btn" data-act="imp-rules">Edit rules</button><span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="imp-go"${items.length ? '' : ' disabled'}>Import ${items.length}</button></div>`);
+}
+function startImport(file) {
+  const fr = new FileReader();
+  fr.onload = () => {
+    let rows = [];
+    try { rows = readStatement(String(fr.result)); } catch (e) {}
+    if (!rows.length) { toast("Couldn't find Date and Debit/Credit columns in that file"); return; }
+    IMP = {rows, acct: 'bank', name: file.name, items: []}; showImport();
+  };
+  fr.readAsText(file);
+}
+const IMPORT_ACT = {
+  'imp-acct': el => { IMP.acct = el.dataset.val; showImport(); },
+  'imp-rules': () => openForm({
+    title: 'Category rules', fields: [{k: 'text', t: 'area', label: 'keywords -> category name, one rule per line'}], v: {text: S.stmtRules || DEFAULT_RULES},
+    onSave: v => { S.stmtRules = v.text; commit(true); if (IMP) setTimeout(showImport, 0); }
+  }),
+  'imp-go': () => {
+    if (!IMP || !IMP.items.length) return;
+    const months = new Set(IMP.items.map(t => mk(t.d)));
+    let meta = false;
+    if (S.sample) { allMonths().forEach(m => months.add(m)); S = freshState(S); meta = true; }
+    S.tx.push(...IMP.items);
+    S.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
+    const n = IMP.items.length; IMP = null;
+    closeSheet(); commit(meta, [...months]); toast('Imported ' + n + ' entries');
+  }
+};

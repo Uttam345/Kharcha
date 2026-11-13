@@ -1,0 +1,175 @@
+<div id="app">
+  <header class="top">
+    <div class="l1"><a class="brand" href="#home">kharcha<i></i></a><span id="sync" class="sync" data-s="local">Starting…</span></div>
+    <nav id="tabs" class="tabs" aria-label="Sections"></nav>
+  </header>
+  <main id="main"></main>
+</div>
+<button id="fab" class="fab" aria-label="Add transaction" title="Add (N)">+</button>
+<div id="ov" class="ov" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<input id="stmt" type="file" accept=".csv,.txt,text/csv" hidden>
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const IN = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 0});
+const inr = n => (n < 0 ? '−' : '') + '₹' + IN.format(Math.abs(Math.round(n || 0)));
+const short = n => {
+  const a = Math.abs(n || 0), s = n < 0 ? '−' : '';
+  if (a >= 1e7) return s + '₹' + (a / 1e7).toFixed(2).replace(/\.?0+$/, '') + ' Cr';
+  if (a >= 1e5) return s + '₹' + (a / 1e5).toFixed(2).replace(/\.?0+$/, '') + ' L';
+  return s + '₹' + IN.format(Math.round(a));
+};
+const pct = x => Math.round((x || 0) * 100) + '%';
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => ymd(new Date());
+const mk = d => d.slice(0, 7);
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addM = (m, k) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + k, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+const addMonthsTo = (s, k) => { const d = parse(s); d.setMonth(d.getMonth() + k); return ymd(d); };
+const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mlabel = m => MN[+m.slice(5) - 1] + ' ' + m.slice(0, 4);
+const dlabel = s => { const d = parse(s); return d.getDate() + ' ' + MN[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); };
+const daysTo = s => Math.round((parse(s) - parse(today())) / 864e5);
+const inDays = n => n === 0 ? 'today' : n === 1 ? 'tomorrow' : n < 0 ? Math.abs(n) + ' days ago' : 'in ' + n + ' days';
+const monthsBetween = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+const dueDate = day => {
+  const t = new Date(); let y = t.getFullYear(), m = t.getMonth();
+  const mk2 = (yy, mm) => new Date(yy, mm, Math.min(day, new Date(yy, mm + 1, 0).getDate()));
+  let d = mk2(y, m);
+  if (ymd(d) < today()) d = mk2(y, m + 1);
+  return ymd(d);
+};
+const uid8 = () => Math.random().toString(36).slice(2, 9);
+const num = v => { const n = parseFloat(String(v ?? '').replace(/[, ₹]/g, '')); return isFinite(n) ? n : 0; };
+const sumExpr = v => String(v ?? '').split('+').reduce((a, p) => a + num(p), 0);
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- starting data (clearly marked as an example until "Start fresh") ---------- */
+function sampleState() {
+  const now = new Date(), m = mk(today()), pm = addM(m, -1);
+  const day = (mm, d) => mm + '-' + pad(d);
+  const cats = [
+    {id:'rent', name:'Rent / PG', type:'need', fixed:'1', limit:12000}, {id:'food', name:'Groceries & food', type:'need', limit:6000},
+    {id:'util', name:'Utilities & internet', type:'need', fixed:'1', limit:1500}, {id:'move', name:'Transport', type:'need', limit:3000},
+    {id:'health', name:'Health', type:'need', limit:1000}, {id:'emi', name:'Loan EMIs', type:'need', fixed:'1', auto:'emi'},
+    {id:'out', name:'Eating out', type:'want', limit:3000}, {id:'shop', name:'Shopping', type:'want', limit:2000},
+    {id:'subs', name:'Subscriptions', type:'want', fixed:'1', limit:800}, {id:'fun', name:'Outings', type:'want', limit:2000},
+    {id:'misc', name:'Everything else', type:'want', limit:1000}
+  ];
+  const t = (d, kind, amt, cat, note, extra) => ({id: uid8(), d, kind, amt, cat, note, mode: 'UPI', ...extra});
+  const dd = Math.min(now.getDate(), 28);
+  const tx = [
+    t(day(m, 1), 'exp', 12000, 'rent', 'Rent'), t(day(m, Math.max(1, dd - 1)), 'exp', 1850, 'food', 'Weekly groceries'),
+    t(day(m, Math.max(1, dd - 2)), 'exp', 450, 'out', 'Dinner delivery'), t(day(m, Math.max(1, dd - 3)), 'exp', 640, 'move', 'Cab rides'),
+    t(day(m, Math.max(1, dd - 4)), 'exp', 799, 'subs', 'Streaming + music'), t(day(m, Math.max(1, dd - 5)), 'exp', 1199, 'shop', 'T-shirts'),
+    t(day(m, 2), 'sav', 4500, '', 'Monthly top-up', {goal: 'g-ef'}), t(day(m, 2), 'sav', 2500, '', 'Monthly top-up', {goal: 'g-trip'}),
+    t(day(pm, 1), 'exp', 12000, 'rent', 'Rent'), t(day(pm, 8), 'exp', 5400, 'food', 'Groceries'), t(day(pm, 12), 'exp', 2900, 'out', 'Eating out'),
+    t(day(pm, 15), 'exp', 2600, 'move', 'Commute'), t(day(pm, 18), 'exp', 1700, 'shop', 'Shopping'), t(day(pm, 20), 'exp', 1450, 'util', 'Wi-Fi + phone'),
+    t(day(pm, 2), 'sav', 4500, '', 'Monthly top-up', {goal: 'g-ef'}), t(day(pm, 2), 'sav', 2500, '', 'Monthly top-up', {goal: 'g-trip'})
+  ];
+  return {
+    v: 1, sample: true, efMonths: 6,
+    me: {name: 'Uttam', gross: 700000, takeHome: 50000},
+    rules: {needs: .5, wants: .3, save: .2, emi: .4, utilWatch: .3, utilHigh: .5, danger: 1.2},
+    cats,
+    goals: [
+      {id:'g-ef', name:'Emergency fund', link:'emergency', date:addMonthsTo(today(), 36), opening:10000, monthly:4500},
+      {id:'g-trip', name:'Travel', target:30000, date:addMonthsTo(today(), 12), opening:0, monthly:2500},
+      {id:'g-ins', name:'Insurance premiums', link:'insurance', opening:0, monthly:1500},
+      {id:'g-home', name:'Home down payment', link:'home', opening:0, monthly:1000},
+      {id:'g-sip', name:'Investments (SIP)', opening:0, monthly:2200}
+    ],
+    loans: [{id:'l1', name:'Education loan · example', lender:'Your bank', principal:250000, rate:.095, emi:4500, day:5, monthsLeft:72}],
+    cards: [{id:'c1', name:'Credit card · example', bank:'Your bank', limit:100000, outstanding:18000, stmtDay:25, dueDay:12}],
+    pols: [{id:'p1', name:'Health insurance · example', insurer:'Your insurer', cover:500000, premium:6000, renewal:addMonthsTo(today(), 4), nominee:''}],
+    assets: [{id:'a1', name:'Savings account', value:25000}, {id:'a2', name:'EPF', value:20000}],
+    snaps: [], stmtRules: DEFAULT_RULES,
+    home: {price:4000000, growth:.05, date:addMonthsTo(today(), 96), downPct:.2, costPct:.06, rate:.0875, years:20},
+    tx
+  };
+}
+function freshState(keep) {
+  const s = sampleState();
+  Object.assign(s, {sample: false, tx: [], loans: [], cards: [], pols: [], assets: [], snaps: []});
+  s.goals.forEach(g => { g.opening = 0; });
+  if (keep) { s.me = keep.me; s.rules = keep.rules; }
+  return s;
+}
+function normalize(s) {
+  const d = sampleState();
+  for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = k === 'tx' ? [] : d[k];
+  s.rules = {...d.rules, ...s.rules};
+  s.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
+  return s;
+}
+
+/* ---------- persistence: local cache for an instant open, db for the real copy ---------- */
+let S = null, dbc = null, uidv = null, busy = false, lastSnap = null, lastJSON = '';
+const dirty = new Set();
+const LS = 'kharcha:v1';
+const UI = {tab: 'home', month: mk(today()), q: ''};
+function cacheLocal() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
+function loadLocal() { try { const r = localStorage.getItem(LS); return r ? normalize(JSON.parse(r)) : null; } catch (e) { return null; } }
+const SYNC_TXT = {local: 'Saved on this device', saving: 'Saving…', synced: 'Synced', error: "Couldn't sync", wait: 'Waiting for sync'};
+function setSync(s) { const el = $('#sync'); el.dataset.s = s; el.textContent = SYNC_TXT[s] || ''; }
+function metaOf() { const m = clone(S); delete m.tx; return m; }
+async function writeDoc(k) {
+  const col = dbc.collection('data/users/' + uidv);
+  if (k === 'meta') return col.doc('meta').set(metaOf());
+  const mo = k.slice(3), items = S.tx.filter(x => mk(x.d) === mo);
+  return items.length ? col.doc(k).set({tx: items}) : col.doc(k).delete();
+}
+let flushT = 0;
+function flushSoon() { clearTimeout(flushT); flushT = setTimeout(flush, 350); }
+async function flush() {
+  if (busy) return;
+  if (!dbc) { setSync('local'); return; }
+  busy = true;
+  try {
+    while (dirty.size) {
+      const k = [...dirty][0]; dirty.delete(k);
+      try { await writeDoc(k); } catch (e) { dirty.add(k); throw e; }
+    }
+    setSync('synced');
+  } catch (e) { setSync('error'); }
+  finally { busy = false; if (dirty.size) flushSoon(); }
+}
+function commit(meta, months) {
+  if (meta) dirty.add('meta');
+  (months || []).forEach(m => dirty.add('tx_' + m));
+  cacheLocal(); setSync(dbc ? 'saving' : 'local'); flushSoon(); render();
+}
+function applySnap(snap) {
+  lastSnap = snap;
+  if (busy || dirty.size || snap.metadata.hasPendingWrites) return;
+  clearTimeout(waitT);
+  const meta = snap.docs.find(d => d.id === 'meta');
+  if (!meta) {
+    if (!snap.metadata.fromCache) { const months = [...new Set(S.tx.map(x => mk(x.d)))]; commit(true, months); }
+    return;
+  }
+  const next = clone(meta.data());
+  next.tx = [];
+  snap.docs.forEach(d => { if (d.id.startsWith('tx_')) next.tx.push(...clone(d.data().tx || [])); });
+  const j = JSON.stringify(normalize(next));
+  if (j === lastJSON && !snap.metadata.fromCache) { setSync('synced'); return; }
+  lastJSON = j; S = next; cacheLocal(); render();
+  setSync(snap.metadata.fromCache ? 'wait' : 'synced');
+}
+let waitT = 0;
+async function connect() {
+  try {
+    if (!window.claude || !claude.use) { setSync('local'); return; }
+    const [user, db] = await Promise.all([claude.use('user'), claude.use('db')]);
+    if (!user || !db) { setSync('local'); return; }
+    uidv = await user.id();
+    if (!uidv) { setSync('local'); return; }
+    dbc = db; setSync('wait');
+    waitT = setTimeout(() => setSync('wait'), 10000);
+    db.collection('data/users/' + uidv).onSnapshot(applySnap, () => setSync('error'));
+  } catch (e) { setSync('local'); }
+}

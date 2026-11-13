@@ -1,0 +1,77 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Create the Android project
+        run: npx cap add android
+
+      - name: Generate icons and splash screens
+        run: >
+          npx capacitor-assets generate --android
+          --iconBackgroundColor '#0d0e12' --iconBackgroundColorDark '#0d0e12'
+          --splashBackgroundColor '#0d0e12' --splashBackgroundColorDark '#0d0e12'
+
+      - name: Sync web assets into the project
+        run: npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$KEYSTORE_B64" ]; then
+            ./gradlew assembleRelease --no-daemon
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kharcha.jks"
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            UNSIGNED=$(ls app/build/outputs/apk/release/*.apk | head -1)
+            "$BT/zipalign" -f -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/kharcha.jks" \
+              --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" --out "$GITHUB_WORKSPACE/kharcha.apk" "$RUNNER_TEMP/aligned.apk"
+            echo "Signed with your own key. Updates will install over the old app and keep its data." >> "$GITHUB_STEP_SUMMARY"
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/kharcha.apk"
+            echo "::warning::Built with a throwaway debug key. To update the app later without uninstalling it, add the signing secrets described in the README."
+            echo "Built with a throwaway debug key. A later build will not install over this one unless you uninstall first (export a backup in Settings). See README, section Keep your data across updates." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kharcha-apk
+          path: kharcha.apk
+          if-no-files-found: error
+          retention-days: 30

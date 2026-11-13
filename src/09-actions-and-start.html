@@ -1,0 +1,83 @@
+
+/* ---------- actions ---------- */
+const allMonths = () => [...new Set(S.tx.map(x => mk(x.d)))];
+const openCat = (id, type) => openEntity('category', 'cats', [T('name', 'Name', 'e.g. Pets', true), {k: 'type', t: 'seg', opts: [['need', 'Need'], ['want', 'Want']]}, {k: 'fixed', t: 'chips', label: 'Spending pattern', opts: [['0', 'Flexible'], ['1', 'Fixed monthly bill']]}, {...N('limit', 'Monthly limit (₹)'), show: v => !v.auto}], {name: '', type: type || 'want', fixed: '0', limit: 0}, id, {noDelete: c => !!c.auto});
+const openGoal = id => openEntity('goal', 'goals', [T('name', 'Name', 'e.g. Bike', true), {...N('target', 'Target (₹)'), show: v => !v.link}, {...D('date', 'Target date'), show: v => v.link !== 'home' && v.link !== 'insurance'}, N('opening', 'Already saved (₹)'), N('monthly', 'Planned each month (₹)')], {name: '', target: 0, date: addMonthsTo(today(), 12), opening: 0, monthly: 0}, id);
+const openLoan = id => openEntity('loan', 'loans', [T('name', 'Loan name', 'e.g. Education loan', true), T('lender', 'Lender'), N('principal', 'Outstanding principal (₹)'), P('rate', 'Interest rate a year'), N('emi', 'Monthly EMI (₹)'), N('day', 'EMI due day of month'), N('monthsLeft', 'EMIs left')], {name: '', lender: '', principal: 0, rate: .1, emi: 0, day: 5, monthsLeft: 12}, id);
+const openCard = id => openEntity('card', 'cards', [T('name', 'Card name', 'e.g. Rewards card', true), T('bank', 'Bank'), N('limit', 'Credit limit (₹)'), N('outstanding', 'Outstanding now (₹)'), N('stmtDay', 'Statement day of month'), N('dueDay', 'Payment due day of month')], {name: '', bank: '', limit: 0, outstanding: 0, stmtDay: 25, dueDay: 12}, id);
+const openPol = id => openEntity('policy', 'pols', [T('name', 'Policy', 'e.g. Health insurance', true), T('insurer', 'Insurer'), N('cover', 'Cover (₹)'), N('premium', 'Premium a year (₹)'), D('renewal', 'Next renewal'), T('nominee', 'Nominee')], {name: '', insurer: '', cover: 0, premium: 0, renewal: addMonthsTo(today(), 12), nominee: ''}, id);
+const openAsset = id => openEntity('asset', 'assets', [T('name', 'Name', 'e.g. Mutual funds', true), N('value', 'Current value (₹)')], {name: '', value: 0}, id);
+const ACT = {
+  close: closeSheet, fsave: formSave,
+  fdel: () => { const f = FORM; closeSheet(); if (f && f.onDelete) f.onDelete(); },
+  cfm: () => { const f = CONFIRM; closeSheet(); if (f) f(); },
+  copyta: () => { const ta = $('#ta'); ta.select(); try { navigator.clipboard.writeText(ta.value).then(() => toast('Copied'), () => { try { document.execCommand('copy'); toast('Copied'); } catch (e) {} }); } catch (e) { try { document.execCommand('copy'); } catch (_) {} } },
+  mprev: () => { UI.month = addM(UI.month, -1); render(); },
+  mnext: () => { UI.month = addM(UI.month, 1); render(); },
+  fresh: () => confirmSheet('Clear the example entries, loan, card and policy? Your name, salary, budget limits and goals stay.', 'Start fresh', () => { const mo = allMonths(); S = freshState(S); commit(true, mo); toast('Ready for your numbers'); }),
+  wipe: () => confirmSheet('This deletes every entry, loan, card, policy and goal, including your synced copy.', 'Delete everything', () => { const mo = allMonths(); S = freshState(); S.me = {name: '', gross: 0, takeHome: 0}; S.goals = []; commit(true, mo); toast('All data deleted'); }),
+  editme: () => openForm({title: 'About you', fields: [T('name', 'Name'), N('gross', 'Gross salary a year (₹)'), N('takeHome', 'Take-home a month (₹)')], v: {...S.me}, onSave: v => { S.me = {name: v.name, gross: v.gross, takeHome: v.takeHome}; commit(true); }}),
+  editrules: () => openForm({title: 'Rules of thumb', fields: [P('needs', 'Needs'), P('wants', 'Wants'), P('save', 'Savings'), P('emi', 'EMIs at most, of take-home'), P('utilWatch', 'Card usage: watch above'), P('utilHigh', 'Card usage: high above'), P('danger', 'Danger zone above, of a limit'), N('efMonths', 'Emergency fund, months of needs')], v: {...S.rules, efMonths: S.efMonths || 6}, onSave: v => { S.rules = {needs: v.needs, wants: v.wants, save: v.save, emi: v.emi, utilWatch: v.utilWatch, utilHigh: v.utilHigh, danger: v.danger || 1.2}; S.efMonths = v.efMonths || 6; commit(true); }}),
+  edithome: () => openForm({title: 'Home planner', fields: [N('price', 'Price of the home today (₹)'), P('growth', 'Price growth a year'), D('date', 'Target purchase date'), P('downPct', 'Down payment'), P('costPct', 'Registration and other costs'), P('rate', 'Home loan rate'), N('years', 'Loan tenure (years)')], v: {...S.home}, onSave: v => { S.home = {...S.home, ...v}; commit(true); }}),
+  addcat: el => openCat(null, el.dataset.type), addgoal: () => openGoal(), addloan: () => openLoan(), addcard: () => openCard(), addpol: () => openPol(), addasset: () => openAsset(),
+  goaladd: el => openTx({kind: 'sav', goal: el.dataset.id, dir: 'in'}), goalout: el => openTx({kind: 'sav', goal: el.dataset.id, dir: 'out'}),
+  emipaid: el => {
+    const l = S.loans.find(x => x.id === el.dataset.id); if (!l || !(l.monthsLeft > 0)) return;
+    const interest = l.principal * l.rate / 12;
+    l.principal = Math.max(0, Math.round(l.principal - Math.max(0, l.emi - interest)));
+    l.monthsLeft = Math.max(0, l.monthsLeft - 1); if (!l.monthsLeft) l.principal = 0;
+    l.paid = mk(today());
+    S.tx.push({id: uid8(), d: today(), kind: 'exp', amt: +l.emi, cat: 'emi', note: l.name + ' EMI', mode: 'Auto-debit'});
+    S.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
+    commit(true, [mk(today())]); toast('EMI logged · principal now ' + inr(l.principal));
+  },
+  cardpaid: el => { const c = S.cards.find(x => x.id === el.dataset.id); if (!c) return; c.outstanding = 0; commit(true); toast('Bill marked paid. Not counted as spending.'); },
+  renewed: el => { const p = S.pols.find(x => x.id === el.dataset.id); if (!p) return; p.renewal = addMonthsTo(p.renewal || today(), 12); commit(true); toast('Next renewal ' + dlabel(p.renewal)); },
+  snap: () => { const s = {d: today(), a: assetsTotal(), l: liabTotal()}; S.snaps = S.snaps.filter(x => x.d !== s.d); S.snaps.push(s); S.snaps.sort((a, b) => a.d.localeCompare(b.d)); commit(true); toast('Snapshot saved'); },
+  ...EXPORTS, ...IMPORT_ACT, ...REPORT_ACT
+};
+const EDIT = {'data-edit-tx': id => openTx({id}), 'data-edit-cat': id => openCat(id), 'data-edit-goal': id => openGoal(id), 'data-edit-loan': id => openLoan(id), 'data-edit-card': id => openCard(id), 'data-edit-pol': id => openPol(id), 'data-edit-asset': id => openAsset(id)};
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.id === 'ov') return closeSheet();
+  const seg = t.closest('[data-seg]');
+  if (seg && FORM) { FORM.v = readForm(); FORM.v[seg.dataset.seg] = seg.dataset.val; drawForm(); const a = $('#f-amt'); if (a) a.focus(); return; }
+  const g = t.closest('[data-go]'); if (g) return go(g.dataset.go);
+  const a = t.closest('[data-act]'); if (a) { const fn = ACT[a.dataset.act]; if (fn && !a.disabled) fn(a); return; }
+  for (const k in EDIT) { const el = t.closest('[' + k + ']'); if (el) { EDIT[k](el.getAttribute(k)); return; } }
+});
+document.addEventListener('input', e => { if (e.target.id === 'q') { UI.q = e.target.value; $('#txlist').innerHTML = txList(); } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'imp' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'stmt' && e.target.files[0]) { startImport(e.target.files[0]); e.target.value = ''; }
+});
+document.addEventListener('keydown', e => {
+  const open = !$('#ov').hidden;
+  if (e.key === 'Escape') { if (open) closeSheet(); return; }
+  if (open) { if (e.key === 'Enter' && FORM && !/TEXTAREA|BUTTON/.test(e.target.tagName)) { e.preventDefault(); formSave(); } return; }
+  if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openTx({}); }
+  else if (e.key === '/') { e.preventDefault(); go('activity'); const q = $('#q'); if (q) q.focus(); }
+  else if (/^[1-9]$/.test(e.key)) go(TABS[+e.key - 1][0]);
+});
+window.addEventListener('popstate', () => {
+  if (BACKING) { BACKING = false; return; }
+  if (SHEET_H) { SHEET_H = false; closeSheet(); }
+});
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) { UI.tab = t; UI.q = ''; render(); } });
+$('#fab').addEventListener('click', () => openTx({}));
+
+/* ---------- start ---------- */
+(function boot() {
+  const had = loadLocal();
+  S = had || sampleState();
+  const h = location.hash.slice(1); if (VIEWS[h]) UI.tab = h;
+  setSync('local'); render();
+  if (!had) cacheLocal();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  connect();
+  if (/[?&]add=1\b/.test(location.search)) openTx({});
+})();
+</script>
