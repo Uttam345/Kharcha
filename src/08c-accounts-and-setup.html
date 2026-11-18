@@ -1,0 +1,417 @@
+
+/* ---------- accounts and sync (standalone app and APK only; the Claude artifact keeps using its own db) ---------- */
+const CFG = window.__cfg || {};
+const SRVKEY = 'kharcha:srv';
+let SRV = null;
+try { SRV = JSON.parse(localStorage.getItem(SRVKEY) || 'null'); } catch (e) {}
+const saveSrv = () => { try { if (SRV) localStorage.setItem(SRVKEY, JSON.stringify(SRV)); else localStorage.removeItem(SRVKEY); } catch (e) {} };
+const srvActive = () => !!(window.__standalone && SRV && SRV.token);
+const srvUser = () => (SRV && SRV.user) || '';
+const MONTH_KEY = /^tx_\d{4}-\d{2}$/, SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+/* Every entry carries `u`, the time it last changed, and a deletion leaves a small tombstone. Two devices that edited
+   different things merge cleanly; if both touched the same entry, the later edit wins. */
+const FP = new Map();
+const fpOf = t => { const {u, ...r} = t; return JSON.stringify(r); };
+function seedFP() { FP.clear(); for (const t of S.tx) FP.set(t.id, [fpOf(t), mk(t.d)]); }
+function trackTx() {
+  const now = Date.now(), months = new Set(), seen = new Set();
+  if (!S.del) S.del = {};
+  for (const t of S.tx) {
+    seen.add(t.id);
+    const f = fpOf(t), p = FP.get(t.id);
+    if (!p || p[0] !== f) { t.u = now; if (p) months.add(p[1]); months.add(mk(t.d)); FP.set(t.id, [f, mk(t.d)]); }
+  }
+  for (const [id, p] of FP) if (!seen.has(id)) { FP.delete(id); S.del[id] = {t: now, m: p[1]}; months.add(p[1]); }
+  const old = now - 180 * 864e5;
+  for (const id in S.del) if (S.del[id].t < old) delete S.del[id];
+  return months;
+}
+const shardOf = mo => ({
+  tx: S.tx.filter(x => mk(x.d) === mo),
+  del: Object.entries(S.del).filter(([, v]) => v.m === mo).map(([id, v]) => ({id, t: v.t}))
+});
+const hasLocalData = () => !S.sample && !!(S.tx.length || S.loans.length || S.cards.length || S.pols.length || S.assets.length);
+
+/* ---- HTTP ---- */
+function normApi(u) {
+  u = String(u || '').trim().replace(/\/+$/, '');
+  if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u;
+}
+async function api(method, path, body, opt = {}) {
+  const base = opt.base || (SRV && SRV.api) || normApi(CFG.api);
+  if (!base) return {ok: false, status: 0, j: null, net: true, noServer: true};
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), opt.timeout || 40000);
+  try {
+    const h = {};
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    if (!opt.anon && SRV && SRV.token) h.Authorization = 'Bearer ' + SRV.token;
+    const res = await fetch(base + path, {method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal});
+    const text = await res.text();
+    let j = null; try { j = JSON.parse(text); } catch (e) {}
+    if (res.status === 401 && j && j.error === 'unauthorized' && !opt.anon && SRV && SRV.token) {   // a wrong password is also a 401, but it is not an ended session
+      SRV.token = null; SRV.expired = true; saveSrv(); setSync('local'); toast('Signed out. Sign in again to keep syncing.'); if (UI.tab === 'prefs') render();
+    }
+    return {ok: res.ok, status: res.status, j, text};
+  } catch (e) { return {ok: false, status: 0, j: null, net: true}; }
+  finally { clearTimeout(to); }
+}
+const failOf = r => ({auth: r.status === 401 && !!r.j && r.j.error === 'unauthorized', net: !!r.net, status: r.status, code: r.j && r.j.error});
+
+/* ---- sync cycle ---- */
+let syncing = false, again = false, againPull = false, LINKING = false;
+async function srvSync({pull = true, manual = false} = {}) {
+  if (!srvActive() || LINKING) return;
+  if (syncing) { again = true; againPull = againPull || pull; return; }
+  if (!$('#ov').hidden && !manual) return;
+  syncing = true;
+  try {
+    setSync(dirty.size ? 'saving' : 'wait');
+    if (pull) await srvPull();
+    await srvPush();
+    SRV.last = Date.now(); saveSrv();
+    setSync('synced');
+    if (manual) toast('Synced');
+  } catch (e) {
+    setSync(e && e.auth ? 'local' : e && e.net ? 'offline' : 'error');
+    if (manual && !(e && e.auth)) toast(e && e.net ? "Can't reach the server right now" : "Couldn't sync. Try again in a moment");
+  } finally {
+    syncing = false;
+    if (again && srvActive()) { const p = againPull; again = false; againPull = false; setTimeout(() => srvSync({pull: p}), 60); }
+    if (UI.tab === 'prefs' && !$('#main').contains(document.activeElement)) render();
+  }
+}
+const srvSoon = () => { if (srvActive()) setTimeout(() => srvSync({pull: true}), 120); };
+
+async function fetchPages(since) {
+  const docs = []; let rev = since, more = true;
+  while (more) {
+    const r = await api('GET', '/api/sync?since=' + rev);
+    if (!r.ok) throw failOf(r);
+    docs.push(...r.j.docs); rev = r.j.rev; more = r.j.more;
+  }
+  return {docs, rev};
+}
+async function srvPull() {
+  const {docs, rev} = await fetchPages(SRV.rev || 0);
+  let changed = false;
+  for (const d of docs) if (applyDoc(d)) changed = true;
+  SRV.rev = rev; saveSrv(); saveDirty();
+  if (changed) { seedFP(); cacheLocal(); render(); }
+}
+function applyDoc(d) {
+  const k = d.k;
+  if (SRV.revs[k] === d.rev) return false;
+  SRV.revs[k] = d.rev;
+  if (k === 'meta') {
+    if (d.del || !d.data) return false;
+    if (dirty.has('meta') && (S.mu || 0) >= (d.data.mu || 0)) return false;   // our edit is newer; it goes up on the next push
+    dirty.delete('meta');
+    S = normalize({...clone(d.data), tx: S.tx, del: S.del}); S.sample = false;
+    return true;
+  }
+  if (!MONTH_KEY.test(k)) return false;
+  const mo = k.slice(3);
+  if (d.del || !d.data) {   // month emptied by an import or reset on the server
+    if (dirty.has(k)) return false;
+    const n = S.tx.length; S.tx = S.tx.filter(x => mk(x.d) !== mo); return S.tx.length !== n;
+  }
+  return mergeShard(mo, d.data);
+}
+function mergeShard(mo, data) {
+  let changed = false;
+  const byId = new Map(S.tx.map(x => [x.id, x]));
+  for (const t of data.del || []) {
+    if (!SAFE_ID.test(t.id) || t.id === '__proto__') continue;
+    const cur = S.del[t.id];
+    if (!cur || cur.t < t.t) { S.del[t.id] = {t: t.t, m: mo}; changed = true; }
+  }
+  for (const r of data.tx || []) {
+    if (!SAFE_ID.test(String(r.id)) || r.id === '__proto__') continue;
+    const dl = S.del[r.id];
+    if (dl && dl.t >= (r.u || 0)) continue;
+    const x = byId.get(r.id);
+    if (!x) { S.tx.push(r); byId.set(r.id, r); changed = true; }
+    else if ((r.u || 0) > (x.u || 0)) { S.tx[S.tx.indexOf(x)] = r; byId.set(r.id, r); changed = true; }
+  }
+  const n = S.tx.length;
+  S.tx = S.tx.filter(x => { const dl = S.del[x.id]; return !(dl && dl.t >= (x.u || 0)); });
+  if (S.tx.length !== n) changed = true;
+  if (changed) S.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
+  return changed;
+}
+async function srvPush() {
+  const tries = {};
+  for (let guard = 0; dirty.size && guard < 60; guard++) {
+    const k = [...dirty][0];
+    dirty.delete(k);
+    let data;
+    if (k === 'meta') data = metaOf();
+    else {
+      data = shardOf(k.slice(3));
+      if (!data.tx.length && !data.del.length && SRV.revs[k] === undefined) { saveDirty(); continue; }
+    }
+    const r = await api('PUT', '/api/docs/' + k, {data, base: SRV.revs[k] || 0});
+    if (r.ok) { SRV.revs[k] = r.j.rev; saveSrv(); saveDirty(); continue; }
+    dirty.add(k); saveDirty();
+    if (r.status === 409 && r.j && r.j.doc && (tries[k] = (tries[k] || 0) + 1) <= 5) {
+      if (applyDoc(r.j.doc)) { seedFP(); cacheLocal(); render(); }
+      SRV.revs[k] = r.j.doc.rev;
+      continue;
+    }
+    throw failOf(r);
+  }
+  if (dirty.size) throw {status: 409};
+}
+async function srvFlush() { return srvSync({pull: false}); }
+
+/* ---- first sign-in: decide what happens when this device and the account both have data ---- */
+let LINK = null;
+const LINKED = 'kharcha:linked';
+const linkedUser = () => { try { return localStorage.getItem(LINKED) || ''; } catch (e) { return ''; } };
+const markLinked = u => { try { if (u) localStorage.setItem(LINKED, u); else localStorage.removeItem(LINKED); } catch (e) {} };
+const countTx = docs => docs.reduce((a, d) => a + (d.k.startsWith('tx_') && d.data ? (d.data.tx || []).length : 0), 0);
+async function srvLink(isNew) {
+  setSync('wait');
+  try {
+    const all = await fetchPages(0);
+    const has = all.docs.some(d => !d.del && d.data);
+    dirty.clear(); saveDirty();
+    if (!has) {
+      if (S.sample) S = freshState(S);
+      all.docs.forEach(d => { SRV.revs[d.k] = d.rev; });
+      SRV.rev = all.rev; saveSrv();
+      LINKING = false; linkLocal(all, false);
+      return;
+    }
+    if (!hasLocalData()) { LINKING = false; linkRemote(all); return; }
+    if (linkedUser() === SRV.user) { LINKING = false; linkMerge(all); return; }   // same account this device synced with before
+    LINK = all;
+    const mine = S.tx.length, theirs = countTx(all.docs);
+    sheet(`<div class="grab"></div><div class="hd"><h2 class="h2">Your account already has data</h2></div>
+      <p class="ink2">This device has ${mine} entr${mine === 1 ? 'y' : 'ies'}. Your account has ${theirs}. Pick what happens now. Nothing is deleted until you choose.</p>
+      <button class="btn pri block" data-act="lk-remote">Use my account's data</button><div class="hint" style="margin:.25rem 0 1rem">Replaces what is on this device.</div>
+      <button class="btn block" data-act="lk-merge">Merge both</button><div class="hint" style="margin:.25rem 0 1rem">Keeps every entry from both. Settings come from your account.</div>
+      <button class="btn dng block" data-act="lk-local">Replace my account with this device</button><div class="hint" style="margin:.25rem 0 0">Overwrites what the account holds.</div>`);
+  } catch (e) {
+    setSync(e && e.net ? 'offline' : 'error');
+    toast(e && e.net ? "Signed in, but can't reach the server to load your data. It will retry." : 'Signed in, but loading your data failed.');
+    srvSignOut(true);
+  }
+}
+function linkRemote(all) {
+  const meta = all.docs.find(d => d.k === 'meta' && !d.del && d.data);
+  const next = normalize({...(meta ? clone(meta.data) : metaOf()), tx: [], del: {}});
+  next.sample = false; S = next;
+  all.docs.forEach(d => { SRV.revs[d.k] = d.rev; if (MONTH_KEY.test(d.k) && !d.del && d.data) mergeShard(d.k.slice(3), d.data); });
+  SRV.rev = all.rev; saveSrv(); seedFP(); cacheLocal(); saveDirty(); markLinked(SRV.user);
+  setSync('synced'); render(); toast('Loaded your account data');
+}
+function linkMerge(all) {
+  all.docs.forEach(d => applyDoc(d));
+  SRV.rev = all.rev; saveSrv();
+  dirty.clear(); [...new Set(S.tx.map(x => mk(x.d)))].forEach(m => dirty.add('tx_' + m));
+  seedFP(); cacheLocal(); saveDirty(); markLinked(SRV.user); render(); srvSoon(); toast('Merged. Uploading your entries…');
+}
+function linkLocal(all, overwrite) {
+  const now = Date.now(), ids = new Set(S.tx.map(x => x.id));
+  all.docs.forEach(d => {
+    SRV.revs[d.k] = d.rev; SRV.rev = all.rev;
+    if (overwrite && MONTH_KEY.test(d.k) && !d.del && d.data) {
+      const mo = d.k.slice(3);
+      for (const t of d.data.tx || []) if (!ids.has(t.id)) S.del[t.id] = {t: now, m: mo};
+      dirty.add(d.k);
+    }
+  });
+  saveSrv();
+  [...new Set(S.tx.map(x => mk(x.d)))].forEach(m => dirty.add('tx_' + m));
+  dirty.add('meta'); S.mu = now;
+  seedFP(); cacheLocal(); saveDirty(); markLinked(SRV.user); render(); setSync('saving'); srvSoon();
+}
+const LINK_ACT = {
+  'lk-remote': () => { const a = LINK; LINK = null; LINKING = false; closeSheet(); linkRemote(a); },
+  'lk-merge': () => { const a = LINK; LINK = null; LINKING = false; closeSheet(); linkMerge(a); },
+  'lk-local': () => { const a = LINK; LINK = null; LINKING = false; closeSheet(); linkLocal(a, true); toast('Account now matches this device'); }
+};
+function dropLink() { if (LINK) { LINK = null; srvSignOut(true); } }
+
+/* ---- sign in, sign out, password ---- */
+const AUTH_MSG = {
+  bad_credentials: 'Wrong username or password.', username_taken: 'That username is taken.', signup_closed: 'Sign-ups are closed on this server.',
+  too_many_requests: 'Too many tries. Wait a few minutes.', bad_username: 'Username: 3 to 32 letters, numbers, dot, dash or underscore.', bad_password: 'Use at least 8 characters.'
+};
+const authError = r => r.noServer ? 'Add your server address.' : r.net ? "Can't reach the server. Check the address and your connection." :
+  r.status === 429 && r.j && r.j.error === 'locked' ? 'Too many wrong tries. Try again in ' + Math.max(1, Math.ceil((r.j.retryAfter || 900) / 60)) + ' minutes.' :
+  AUTH_MSG[r.j && r.j.error] || (r.j && r.j.message) || 'Something went wrong (' + r.status + ').';
+function asyncSave(fn) {
+  return v => {
+    const f = FORM; f.v = v; f.busy = true; f.msg = ''; drawForm();
+    const slow = setTimeout(() => { if (FORM === f && f.busy) { f.msg = 'Still working. A server that was asleep can take up to a minute to wake.'; drawForm(); } }, 8000);
+    fn(v).finally(() => clearTimeout(slow)).then(res => {
+      if (FORM !== f) return;
+      if (typeof res === 'string' && res) { f.busy = false; f.msg = res; drawForm(); }
+      else { closeSheet(); if (typeof res === 'function') setTimeout(res, 150); }
+    }).catch(() => { if (FORM !== f) return; f.busy = false; f.msg = 'Something went wrong. Try again.'; drawForm(); });
+    return false;
+  };
+}
+function openAuth(mode) {
+  const server = (SRV && SRV.api) || normApi(CFG.api);
+  openForm({
+    title: 'Your account', saveLabel: mode === 'register' ? 'Create account' : 'Sign in', v: {mode, user: srvUser(), pass: '', pass2: '', server},
+    fields: [
+      {k: 'mode', t: 'seg', opts: [['login', 'Sign in'], ['register', 'Create account']]},
+      {k: 'user', t: 'text', label: 'Username', ph: 'e.g. uttam', auto: 'username'},
+      {k: 'pass', t: 'pass', label: 'Password', auto: 'current-password'},
+      {k: 'pass2', t: 'pass', label: 'Repeat password', auto: 'new-password', show: x => x.mode === 'register'},
+      {k: 'server', t: 'text', label: 'Server address', ph: 'https://your-api.example.com', show: () => !CFG.api, auto: 'off'}
+    ],
+    foot: '<p class="hint">Your data is stored in your own MongoDB database, behind this server. Only you can sign in to it.</p>',
+    onSave: asyncSave(async v => {
+      const base = normApi(v.server || CFG.api), username = v.user.trim().toLowerCase();
+      if (!base) return 'Add your server address.';
+      if (/^http:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base)) return 'The server address must start with https://';
+      if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) return AUTH_MSG.bad_username;
+      if (v.pass.length < 8) return AUTH_MSG.bad_password;
+      if (v.mode === 'register' && v.pass !== v.pass2) return "The passwords don't match.";
+      const r = await api('POST', '/api/auth/' + (v.mode === 'register' ? 'register' : 'login'), {username, password: v.pass}, {base, anon: true, timeout: 75000});
+      if (!r.ok) return authError(r);
+      SRV = {api: base, token: r.j.token, user: r.j.user.username, rev: 0, revs: {}, last: 0};
+      LINKING = true; saveSrv(); setSync('wait'); render();
+      return () => srvLink(v.mode === 'register');
+    })
+  });
+}
+function srvSignOut(silent) {
+  LINKING = false; SRV = null; saveSrv(); dirty.clear(); saveDirty(); setSync('local');
+  if (!silent) toast('Signed out. Your data stays on this device.');
+  render();
+}
+async function exportServer(ndjson) {
+  const r = await api('GET', '/api/export' + (ndjson ? '?format=ndjson' : ''));
+  if (!r.ok) return toast(r.net ? "Can't reach the server" : 'Export failed');
+  const day = today();
+  if (ndjson) saveFile(`kharcha-${day}.ndjson`, r.text);
+  else saveFile(`kharcha-server-backup-${day}.json`, JSON.stringify(r.j, null, 2));
+}
+const ACCT_ACT = {
+  signin: () => openAuth('login'),
+  signup: () => openAuth('register'),
+  syncnow: () => { if (srvActive()) srvSync({pull: true, manual: true}); else if (SRV && SRV.expired) openAuth('login'); else if (window.__standalone) openAuth('login'); else toast(dbc ? 'Saved to your Claude account' : 'Saved on this device'); },
+  signout: () => confirmSheet('Sign out of ' + srvUser() + '? Everything stays on this device. Sign in later to sync again.', 'Sign out', async () => {
+    if (dirty.size) await srvPush().catch(() => {});
+    srvSignOut();
+  }),
+  signoutall: () => confirmSheet('Sign out every phone and browser that uses this account, including this one?', 'Sign out everywhere', async () => {
+    const r = await api('POST', '/api/auth/logout-all', {});
+    if (!r.ok) return toast(r.net ? "Can't reach the server" : 'That did not work');
+    SRV.token = r.j.token; saveSrv(); toast('Other devices are signed out');
+  }),
+  chpass: () => openForm({
+    title: 'Change password', saveLabel: 'Change', v: {cur: '', next: '', next2: ''},
+    fields: [{k: 'cur', t: 'pass', label: 'Current password', auto: 'current-password'}, {k: 'next', t: 'pass', label: 'New password', auto: 'new-password'}, {k: 'next2', t: 'pass', label: 'Repeat new password', auto: 'new-password'}],
+    onSave: asyncSave(async v => {
+      if (v.next.length < 8) return AUTH_MSG.bad_password;
+      if (v.next !== v.next2) return "The new passwords don't match.";
+      const r = await api('POST', '/api/auth/password', {current: v.cur, next: v.next});
+      if (!r.ok) return authError(r);
+      SRV.token = r.j.token; saveSrv();
+      return () => toast('Password changed. Other devices are signed out.');
+    })
+  }),
+  delacct: () => openForm({
+    title: 'Delete account', saveLabel: 'Delete account', v: {pass: ''},
+    fields: [{k: 'pass', t: 'pass', label: 'Your password', auto: 'current-password'}],
+    foot: '<p class="hint">This removes your account and everything stored on the server. The copy on this device stays.</p>',
+    onSave: asyncSave(async v => {
+      const r = await api('DELETE', '/api/account', {password: v.pass});
+      if (!r.ok) return authError(r);
+      return () => { markLinked(''); srvSignOut(true); toast('Account deleted. Your data is still on this device.'); };
+    })
+  }),
+  'srv-json': () => exportServer(false),
+  'srv-nd': () => exportServer(true),
+  ...LINK_ACT
+};
+
+/* ---- the account card in Settings ---- */
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+function accountCard() {
+  if (!window.__standalone) {
+    return `<section class="card"><div class="lbl">Your data</div><div class="sub" style="margin-top:.375rem">${dbc ? 'Saved to your private space in Claude and synced across your devices. Only you can read it.' : 'Saved on this device only. Export a backup now and then.'}</div></section>`;
+  }
+  if (srvActive()) {
+    const n = dirty.size;
+    return `<section class="card"><div class="sec" style="margin:0"><span class="lbl">Account and sync</span><button class="btn sm" data-act="syncnow">Sync now</button></div>
+      ${kv([['Signed in as', esc(srvUser())], ['Server', esc((SRV.api || '').replace(/^https?:\/\//, ''))], ['Last synced', SRV.last ? ago(SRV.last) : 'not yet'], ['Waiting to upload', n ? n + (n === 1 ? ' item' : ' items') : 'nothing']])}
+      <div class="acts"><button class="btn sm" data-act="srv-json">Download backup (JSON)</button><button class="btn sm" data-act="srv-nd">Export for analytics (NDJSON)</button></div>
+      <div class="acts"><button class="btn sm" data-act="chpass">Change password</button><button class="btn sm" data-act="signoutall">Sign out everywhere</button><button class="btn sm" data-act="signout">Sign out</button></div>
+      <div class="acts"><button class="btn sm dng" data-act="delacct">Delete account</button></div></section>`;
+  }
+  return `<section class="card"><div class="lbl">Account and sync</div>
+    <div class="sub" style="margin-top:.375rem">${SRV && SRV.expired ? 'Your session ended. Sign in again to keep syncing.' : 'Your data is only on this device right now. Sign in to keep it in your own database and use Kharcha on another phone or browser.'}</div>
+    <div class="acts"><button class="btn pri" data-act="signin">Sign in</button><button class="btn" data-act="signup">Create account</button></div></section>`;
+}
+
+/* ---- text size, keyboard and the other device-level settings ---- */
+const FZ_KEY = 'kharcha:fz', FZ = [['0.92', 'Small'], ['1', 'Default'], ['1.12', 'Large'], ['1.25', 'Largest']];
+const getFz = () => { try { return localStorage.getItem(FZ_KEY) || '1'; } catch (e) { return '1'; } };
+function setFz(v) { document.documentElement.style.setProperty('--fz', v); document.documentElement.dataset.fz = parseFloat(v) >= 1.12 ? 'big' : ''; try { localStorage.setItem(FZ_KEY, v); } catch (e) {} }
+function deviceCard() {
+  const cur = getFz();
+  return `<section class="card"><div class="lbl">Text size</div><div class="chips" style="margin-top:.625rem">${FZ.map(([v, l]) => `<button class="chip${cur === v ? ' on' : ''}" data-act="fz" data-v="${v}">${l}</button>`).join('')}</div><div class="hint">Applies on this device only.</div></section>`;
+}
+ACCT_ACT.fz = el => { setFz(el.dataset.v); render(); };
+function initDevice() {
+  setFz(getFz());
+  if (window.visualViewport) {
+    const vv = visualViewport, upd = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+    vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+  }
+  document.addEventListener('focusin', e => { const t = e.target; if (t.closest && t.closest('.sheet') && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) setTimeout(() => { try { t.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (x) {} }, 280); });
+}
+function initSync() {
+  if (!window.__standalone) return;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') srvSoon(); });
+  window.addEventListener('online', srvSoon);
+  window.addEventListener('offline', () => { if (srvActive()) setSync('offline'); });
+  setInterval(() => { if (document.visibilityState === 'visible') srvSoon(); }, 60000);
+  if (srvActive()) { setSync(dirty.size ? 'saving' : 'wait'); srvSoon(); }
+}
+
+/* ---------- first-run setup: your numbers, turned into a budget ---------- */
+const SETUP_GOALS = [['g-ef', 'Emergency fund'], ['g-trip', 'Travel'], ['g-ins', 'Insurance premiums'], ['g-home', 'Home down payment'], ['g-sip', 'Investments (SIP)']];
+function openSetup(first) {
+  const rent = (S.cats.find(c => c.id === 'rent') || {}).limit || 0, trip = (S.goals.find(g => g.id === 'g-trip') || {}).target || 0;
+  const v = {name: S.me.name || '', gross: S.me.gross || 0, takeHome: S.me.takeHome || 0, salaryDay: S.me.salaryDay || 1, rent, trip};
+  SETUP_GOALS.forEach(([id]) => { v['g_' + id] = S.goals.some(g => g.id === id) || S.sample; });
+  openForm({
+    title: first ? 'Set up Kharcha' : 'Start with my numbers', saveLabel: 'Build my budget', v,
+    fields: [
+      T('name', 'Your name'),
+      N('gross', 'Gross salary a year (₹)'),
+      {...N('takeHome', 'Take-home a month (₹)'), hint: 'The amount that reaches your bank account.'},
+      N('salaryDay', 'Salary credited on day'),
+      N('rent', 'Rent or PG a month (₹)'),
+      N('trip', 'Travel budget for the year (₹)'),
+      {k: 'goalsHd', t: 'head', label: 'Goals to track'},
+      ...SETUP_GOALS.map(([id, l]) => ({k: 'g_' + id, t: 'check', label: l}))
+    ],
+    foot: `<div class="acts" style="margin-top:.5rem;flex-wrap:wrap"><button class="btn sm" data-act="close">Keep the example data</button>${window.__standalone ? '<button class="btn sm" data-act="setup-acct">I already have an account</button>' : ''}</div>`,
+    onSave: x => {
+      if (!(x.takeHome > 0)) { toast('Add your monthly take-home'); return false; }
+      const f = x.takeHome / 50000, mo = allMonths();
+      S = freshState(S);
+      S.me = {name: x.name, gross: x.gross, takeHome: x.takeHome, salaryDay: Math.min(31, Math.max(1, Math.round(x.salaryDay) || 1))};
+      S.cats.forEach(c => { if (c.id === 'rent') c.limit = x.rent; else if (!c.auto && c.limit) c.limit = Math.max(100, Math.round(c.limit * f / 100) * 100); });
+      S.goals = S.goals.filter(g => x['g_' + g.id]);
+      S.goals.forEach(g => { if (g.monthly) g.monthly = Math.max(100, Math.round(g.monthly * f / 100) * 100); });
+      const tg = S.goals.find(g => g.id === 'g-trip'); if (tg) tg.target = x.trip;
+      S.stmtRules = DEFAULT_RULES; S.sample = false;
+      commit(true, mo); toast('Ready, ' + (x.name || 'welcome')); go('home');
+    }
+  });
+}
+ACCT_ACT.setup = () => openSetup(false);
+ACCT_ACT['setup-acct'] = () => { closeSheet(); setTimeout(() => openAuth('login'), 150); };

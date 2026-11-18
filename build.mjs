@@ -20,7 +20,8 @@ mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist', 'kharcha-artifact.html'), [first, ...rest].join(''));
 
 // Standalone: the head ends with </script>; our styles follow, then the body markup.
-const html = src('head.standalone.html') + body.replace(/(<\/style>)/, '$1\n</head>\n<body>') + '\n</body>\n</html>\n';
+const cfg = JSON.stringify({ api: (process.env.KHARCHA_API_URL || '').trim().replace(/\/+$/, '') });
+const html = src('head.standalone.html').replace('__KHARCHA_CFG__', cfg) + body.replace(/(<\/style>)/, '$1\n</head>\n<body>') + '\n</body>\n</html>\n';
 writeFileSync(join(root, 'www', 'index.html'), html);
 
 const shell = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',

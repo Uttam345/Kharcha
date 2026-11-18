@@ -10,12 +10,15 @@ function toast(msg) {
 }
 function sheet(html) {
   const ov = $('#ov');
+  html = '<div class="grab"></div>' + html.replace(/^<div class="grab"><\/div>/, '');
   if (HIST && ov.hidden && !SHEET_H) { try { history.pushState({k: 'sheet'}, ''); SHEET_H = true; } catch (e) {} }
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false;
   const f = ov.querySelector('input:not([type=hidden]),select,textarea'); if (f) f.focus();
 }
 function closeSheet() {
   const ov = $('#ov'); ov.hidden = true; ov.innerHTML = ''; FORM = null; CONFIRM = null;
+  if (typeof dropLink === 'function') dropLink();
+  if (typeof srvSoon === 'function') srvSoon();
   if (SHEET_H) { SHEET_H = false; BACKING = true; try { history.back(); } catch (e) { BACKING = false; } }
 }
 function confirmSheet(msg, label, fn) {
@@ -27,7 +30,9 @@ function showText(title, text) {
 }
 function fieldHtml(f, v) {
   const val = v[f.k], id = 'f-' + f.k;
-  if (f.t === 'amount') return `<div class="amtbox"><span>₹</span><input id="${id}" data-k="${f.k}" inputmode="decimal" autocomplete="off" placeholder="0" value="${val ? esc(val) : ''}"></div>`;
+  if (f.t === 'amount') return `<div class="amtbox"><span>₹</span><input id="${id}" data-k="${f.k}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="${val ? esc(val) : ''}"><button type="button" class="plus" data-act="plus" aria-label="Add another amount">+</button></div><div class="hint" id="amt-sum" style="min-height:1.1rem"></div>`;
+  if (f.t === 'head') return `<div class="lbl" style="margin:1rem 0 .125rem">${esc(f.label)}</div>`;
+  if (f.t === 'check') return `<label class="check"><input type="checkbox" id="${id}" data-k="${f.k}"${val ? ' checked' : ''}><span>${esc(f.label)}</span></label>`;
   if (f.t === 'seg') return `<div class="f"><div class="seg">${f.opts.map(([k, l]) => `<button type="button" class="${val === k ? 'on' : ''}" data-seg="${f.k}" data-val="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
   if (f.t === 'chips') return `<div class="f"><label>${esc(f.label)}</label><div class="chips">${f.opts.map(([k, l]) => `<button type="button" class="chip${val === k ? ' on' : ''}" data-seg="${f.k}" data-val="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
   let inner;
@@ -35,23 +40,25 @@ function fieldHtml(f, v) {
   else if (f.t === 'select') inner = `<select id="${id}" class="in" data-k="${f.k}">${f.opts.map(o => `<option${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   else {
     const shown = f.t === 'pct' && val !== '' && val != null ? String(+(val * 100).toFixed(2)) : (val ?? '');
-    inner = `<input id="${id}" class="in" data-k="${f.k}" type="${f.t === 'date' ? 'date' : 'text'}"${f.t === 'num' || f.t === 'pct' ? ' inputmode="decimal"' : ''} placeholder="${esc(f.ph || '')}" value="${esc(shown)}" autocomplete="off">`;
+    inner = `<input id="${id}" class="in" data-k="${f.k}" type="${f.t === 'date' ? 'date' : f.t === 'pass' ? 'password' : 'text'}"${f.t === 'num' || f.t === 'pct' ? ' inputmode="decimal"' : ''} placeholder="${esc(f.ph || '')}" value="${esc(shown)}" autocomplete="${esc(f.auto || 'off')}"${f.t === 'pass' || f.auto === 'username' ? ' autocapitalize="none" spellcheck="false"' : ''}>`;
   }
-  return `<div class="f"><label for="${id}">${esc(f.label)}</label>${inner}</div>`;
+  return `<div class="f"><label for="${id}">${esc(f.label)}</label>${inner}${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
 }
 function drawForm() {
   const c = FORM;
   sheet(`<div class="hd"><h2 class="h2">${esc(c.title)}</h2><button class="ico" data-act="close" aria-label="Close">✕</button></div>` +
     c.fields.filter(f => !f.show || f.show(c.v)).map(f => fieldHtml(f, c.v)).join('') +
-    `<div class="acts">${c.onDelete ? '<button class="btn dng" data-act="fdel">Delete</button>' : ''}<span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="fsave">${esc(c.saveLabel || 'Save')}</button></div>`);
+    (c.msg ? `<p class="hint err" role="alert">${esc(c.msg)}</p>` : '') + (c.foot || '') +
+    `<div class="acts">${c.onDelete ? '<button class="btn dng" data-act="fdel">Delete</button>' : ''}<span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="fsave"${c.busy ? ' disabled' : ''}>${esc(c.busy ? 'Working…' : c.saveLabel || 'Save')}</button></div>`);
 }
 function openForm(cfg) { FORM = cfg; drawForm(); }
 function readForm() {
   const out = {...FORM.v};
   FORM.fields.forEach(f => {
     const el = $('#f-' + f.k); if (!el) return;
+    if (f.t === 'check') { out[f.k] = el.checked; return; }
     const x = el.value;
-    out[f.k] = f.t === 'amount' ? sumExpr(x) : f.t === 'num' ? num(x) : f.t === 'pct' ? num(x) / 100 : f.t === 'date' || f.t === 'area' ? x : x.trim();
+    out[f.k] = f.t === 'amount' ? sumExpr(x) : f.t === 'num' ? num(x) : f.t === 'pct' ? num(x) / 100 : f.t === 'date' || f.t === 'area' || f.t === 'pass' ? x : x.trim();
   });
   return out;
 }
@@ -61,12 +68,13 @@ function formSave() {
   closeSheet();
 }
 function openEntity(title, key, fields, defaults, id, extra) {
-  const ex = id ? S[key].find(x => x.id === id) : null;
+  let ex = id ? S[key].find(x => x.id === id) : null;
   openForm({
     title: (ex ? 'Edit ' : 'Add ') + title, fields, v: ex ? {...ex} : {...defaults},
     onSave: v => {
       if (fields.some(f => f.req && !String(v[f.k] || '').trim())) { toast('Add a name first'); return false; }
-      if (ex) Object.assign(ex, v); else S[key].push({...v, id: uid8()});
+      const cur = id ? S[key].find(x => x.id === id) || ex : null;
+      if (cur && S[key].includes(cur)) Object.assign(cur, v); else S[key].push({...v, id: id || uid8()});
       commit(true);
     },
     onDelete: ex && !(extra && extra.noDelete && extra.noDelete(ex)) ? () => { S[key] = S[key].filter(x => x !== ex); commit(true); } : null
@@ -83,7 +91,7 @@ function openTx(p) {
   if (!catById(LAST.cat)) LAST.cat = (S.cats[0] || {}).id;
   const v = ex
     ? {kind: ex.kind, amt: Math.abs(ex.amt), cat: ex.cat || LAST.cat, goal: ex.goal || (S.goals[0] || {}).id, dir: ex.amt < 0 ? 'out' : 'in', note: ex.note || '', d: ex.d, mode: ex.mode || LAST.mode}
-    : {kind: p.kind || 'exp', amt: '', cat: LAST.cat, goal: p.goal || (S.goals[0] || {}).id, dir: p.dir || 'in', note: '', d: today(), mode: LAST.mode};
+    : {kind: p.kind || 'exp', amt: '', cat: p.cat && catById(p.cat) ? p.cat : LAST.cat, goal: p.goal || (S.goals[0] || {}).id, dir: p.dir || 'in', note: '', d: today(), mode: LAST.mode};
   openForm({
     title: ex ? 'Edit entry' : 'Add', v, saveLabel: ex ? 'Save' : 'Add',
     fields: [
@@ -138,7 +146,7 @@ function importFile(file) {
       if (!o || o.app !== 'kharcha' || !Array.isArray(o.tx) || !Array.isArray(o.goals)) throw 0;
       confirmSheet(`Replace everything with this backup (${o.tx.length} entries, ${o.goals.length} goals)? Your current data will be overwritten.`, 'Restore backup', () => {
         const months = new Set([...S.tx, ...o.tx].map(x => mk(x.d)));
-        delete o.app; delete o.exported; S = normalize(o); S.sample = false;
+        delete o.app; delete o.exported; o.del = S.del; S = normalize(o); S.sample = false;
         commit(true, [...months]); toast('Backup restored');
       });
     } catch (e) { toast("That file isn't a Kharcha backup"); }

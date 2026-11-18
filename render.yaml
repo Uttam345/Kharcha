@@ -1,0 +1,27 @@
+# Render blueprint for the Kharcha API. Render > New > Blueprint > pick this repository.
+# It asks you for MONGODB_URI (paste your Atlas string there; it is stored as a secret on Render, not in git).
+# The free plan sleeps after ~15 minutes idle, so the first sync after a break takes up to a minute. Use a paid plan, Railway, Fly or any Docker host to avoid that.
+services:
+  - type: web
+    name: kharcha-api
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: kharcha
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://localhost,http://localhost,capacitor://localhost
+      - key: ALLOW_SIGNUP
+        value: "true"
+      - key: MAX_USERS
+        value: "3"

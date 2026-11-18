@@ -1,0 +1,22 @@
+{
+  "name": "kharcha-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kharcha backend: accounts and sync on MongoDB.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch --env-file=.env server.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "engines": { "node": ">=20.6" },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.0.0",
+    "jose": "^6.0.0",
+    "mongodb": "^7.0.0"
+  }
+}
