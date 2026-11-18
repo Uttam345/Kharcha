@@ -30,6 +30,10 @@ jobs:
         run: npm ci
 
       - name: Build the web app
+        env:
+          # The address of your backend, e.g. https://kharcha-api.onrender.com . Set it under Settings > Secrets and variables > Actions > Variables.
+          # It is not a secret. The MongoDB string never goes anywhere near the app.
+          KHARCHA_API_URL: ${{ vars.KHARCHA_API_URL }}
         run: npm run build
 
       - name: Create the Android project

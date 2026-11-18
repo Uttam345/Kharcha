@@ -68,30 +68,59 @@ function upcoming(horizon) {
   });
   S.cards.forEach(c => { if ((+c.outstanding || 0) > 0 && c.dueDay) out.push({d: dueDate(c.dueDay), t: c.name, s: 'Card bill', amt: +c.outstanding}); });
   S.pols.forEach(p => { if (p.renewal) out.push({d: p.renewal, t: p.name, s: 'Renewal', amt: +p.premium || 0}); });
+  if (+S.me.takeHome > 0 && S.me.salaryDay) out.push({d: dueDate(+S.me.salaryDay), t: 'Salary', s: 'Income', amt: +S.me.takeHome, inc: true});
   return out.filter(x => daysTo(x.d) <= horizon).sort((a, b) => a.d.localeCompare(b.d));
 }
 const assetsTotal = () => S.assets.reduce((a, x) => a + (+x.value || 0), 0);
 const liabTotal = () => S.loans.reduce((a, l) => a + (+l.principal || 0), 0) + S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0);
 
-/* ---------- shell: tabs + routing ---------- */
-const TABS = [['home', 'Home'], ['activity', 'Activity'], ['budget', 'Budget'], ['insights', 'Insights'], ['goals', 'Goals'], ['debts', 'Debts'], ['cover', 'Cover'], ['wealth', 'Wealth'], ['prefs', 'Settings']];
+/* ---------- shell: bottom navigation + routing ---------- */
+const APP_V = '2.0';
+const ICONS = {
+  home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V19h12v-8.5"/>',
+  activity: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="18" r=".9"/>',
+  budget: '<path d="M12 3.5V12h8.5"/><path d="M20.4 15.5A8.6 8.6 0 1 1 8.5 3.6"/>',
+  goals: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
+  more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+  insights: '<path d="M5 19v-6M12 19V5M19 19v-9"/>',
+  debts: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10.5h18M7 15h3"/>',
+  cover: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.3 7 9.5 4.1-2.2 7-5.3 7-9.5V6z"/><path d="m9.5 12 2 2 3.5-4"/>',
+  wealth: '<path d="m3 17 5-5 4 3 8-8"/><path d="M15 7h5v5"/>',
+  prefs: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const NAV = [['home', 'Home'], ['activity', 'Activity'], ['budget', 'Budget'], ['goals', 'Goals'], ['more', 'More']];
+const SUB = [['insights', 'Insights', 'Forecast, savings rate, what changed'], ['debts', 'Loans & cards', 'EMIs, payoff dates, card usage'], ['cover', 'Insurance', 'Policies, cover, renewals'], ['wealth', 'Net worth', 'What you own and what you owe'], ['prefs', 'Settings', 'Profile, account, sync and your data']];
+const TABS = [...NAV.slice(0, 4), ...SUB];
+const isSub = t => SUB.some(x => x[0] === t);
 const VIEWS = {};
-function drawTabs() {
-  $('#tabs').innerHTML = TABS.map(([id, l]) => `<button class="tab" data-go="${id}"${UI.tab === id ? ' aria-current="page"' : ''}>${l}</button>`).join('');
-  const cur = $('#tabs [aria-current]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({inline: 'center', block: 'nearest'});
+function drawNav() {
+  const cur = NAV.some(n => n[0] === UI.tab) ? UI.tab : 'more';
+  $('#nav').innerHTML = '<div class="nav-in">' + NAV.map(([id, l]) => `<button data-go="${id}"${cur === id ? ' aria-current="page"' : ''}><span class="ic">${ico(id)}</span>${l}</button>`).join('') + '</div>';
+}
+function drawBar() {
+  const sub = SUB.find(s => s[0] === UI.tab), t = $('#title');
+  document.documentElement.dataset.tab = UI.tab;
+  $('#back').hidden = !sub;
+  if (UI.tab === 'home') { t.className = 'brand'; t.innerHTML = 'kharcha<i></i>'; }
+  else { t.className = 'title'; t.textContent = sub ? sub[1] : (NAV.find(n => n[0] === UI.tab) || [0, 'Kharcha'])[1]; }
+  $('#fab').hidden = !(UI.tab === 'home' || UI.tab === 'activity');
+  $('#avatar').textContent = ((S.me && S.me.name) || srvUser() || 'K').trim().charAt(0) || 'K';
 }
 function render() {
   if (!S) return;
-  drawTabs();
-  const note = S.sample ? `<div class="note"><span>This is example data so you can see how everything fits. Your name and ₹7,00,000 salary are real; the rest is placeholder.</span><button class="btn sm" data-act="fresh">Start fresh</button></div>` : '';
+  drawNav(); drawBar();
+  const note = S.sample && (UI.tab === 'home' || UI.tab === 'prefs') ? `<div class="note"><span>Example data. Make it yours.</span><button class="btn sm pri" data-act="setup">Set up</button></div>` : '';
   $('#main').innerHTML = note + (VIEWS[UI.tab] || VIEWS.home)();
 }
 function go(tab) {
   if (!VIEWS[tab]) tab = 'home';
   UI.tab = tab; UI.q = '';
-  if (location.hash !== '#' + tab) { try { history.replaceState(null, '', '#' + tab); } catch (e) { location.hash = tab; } }
+  try { if (window.__standalone && isSub(tab) && !(history.state && history.state.k === 'sub')) history.pushState({k: 'sub'}, '', '#' + tab); else history.replaceState(history.state && history.state.k === 'sub' && isSub(tab) ? history.state : null, '', '#' + tab); } catch (e) { location.hash = tab; }
   render(); window.scrollTo(0, 0);
 }
+VIEWS.more = () => `<section class="card"><div class="tiles">${SUB.map(([id, t, s]) => `<button class="tile" data-go="${id}"><span class="ti">${ico(id)}</span><span class="grow"><span class="t" style="display:block">${t}</span><span class="sub">${s}</span></span></button>`).join('')}</div></section>
+  <div class="sub" style="text-align:center;padding:.25rem">Kharcha ${APP_V}</div>`;
 const monthBar = () => `<div class="mon"><button class="ico" data-act="mprev" aria-label="Previous month">‹</button><span>${mlabel(UI.month)}</span><button class="ico" data-act="mnext" aria-label="Next month">›</button></div>`;
 const pill = (txt, cls) => `<span class="pill ${cls || ''}">${esc(txt)}</span>`;
 const bar = (p, tone) => `<div class="bar ${tone || ''}"><i style="width:${Math.max(0, Math.min(1, p)) * 100}%"></i></div>`;

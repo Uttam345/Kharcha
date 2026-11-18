@@ -1,10 +1,14 @@
 <div id="app">
-  <header class="top">
-    <div class="l1"><a class="brand" href="#home">kharcha<i></i></a><span id="sync" class="sync" data-s="local">Starting…</span></div>
-    <nav id="tabs" class="tabs" aria-label="Sections"></nav>
+  <header class="appbar">
+    <button id="back" class="ico" data-act="back" aria-label="Back" hidden>‹</button>
+    <h1 id="title" class="brand">kharcha<i></i></h1>
+    <span class="grow"></span>
+    <button id="sync" class="sync" data-act="syncnow" data-s="local" aria-label="Sync status">Starting…</button>
+    <button id="avatar" class="avatar" data-go="prefs" aria-label="Settings and account">K</button>
   </header>
   <main id="main"></main>
 </div>
+<nav id="nav" class="nav" aria-label="Sections"></nav>
 <button id="fab" class="fab" aria-label="Add transaction" title="Add (N)">+</button>
 <div id="ov" class="ov" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -58,7 +62,7 @@ function sampleState() {
     {id:'health', name:'Health', type:'need', limit:1000}, {id:'emi', name:'Loan EMIs', type:'need', fixed:'1', auto:'emi'},
     {id:'out', name:'Eating out', type:'want', limit:3000}, {id:'shop', name:'Shopping', type:'want', limit:2000},
     {id:'subs', name:'Subscriptions', type:'want', fixed:'1', limit:800}, {id:'fun', name:'Outings', type:'want', limit:2000},
-    {id:'misc', name:'Everything else', type:'want', limit:1000}
+    {id:'learn', name:'Learning & tools', type:'want', limit:1000}, {id:'misc', name:'Everything else', type:'want', limit:1000}
   ];
   const t = (d, kind, amt, cat, note, extra) => ({id: uid8(), d, kind, amt, cat, note, mode: 'UPI', ...extra});
   const dd = Math.min(now.getDate(), 28);
@@ -72,8 +76,8 @@ function sampleState() {
     t(day(pm, 2), 'sav', 4500, '', 'Monthly top-up', {goal: 'g-ef'}), t(day(pm, 2), 'sav', 2500, '', 'Monthly top-up', {goal: 'g-trip'})
   ];
   return {
-    v: 1, sample: true, efMonths: 6,
-    me: {name: 'Uttam', gross: 700000, takeHome: 50000},
+    v: 1, sample: true, efMonths: 6, mu: 0, del: {},
+    me: {name: 'Uttam', gross: 700000, takeHome: 50000, salaryDay: 1},
     rules: {needs: .5, wants: .3, save: .2, emi: .4, utilWatch: .3, utilHigh: .5, danger: 1.2},
     cats,
     goals: [
@@ -88,7 +92,7 @@ function sampleState() {
     pols: [{id:'p1', name:'Health insurance · example', insurer:'Your insurer', cover:500000, premium:6000, renewal:addMonthsTo(today(), 4), nominee:''}],
     assets: [{id:'a1', name:'Savings account', value:25000}, {id:'a2', name:'EPF', value:20000}],
     snaps: [], stmtRules: DEFAULT_RULES,
-    home: {price:4000000, growth:.05, date:addMonthsTo(today(), 96), downPct:.2, costPct:.06, rate:.0875, years:20},
+    home: {price:6000000, growth:.06, date:addMonthsTo(today(), 120), downPct:.2, costPct:.07, rate:.0875, years:20},
     tx
   };
 }
@@ -97,11 +101,14 @@ function freshState(keep) {
   Object.assign(s, {sample: false, tx: [], loans: [], cards: [], pols: [], assets: [], snaps: []});
   s.goals.forEach(g => { g.opening = 0; });
   if (keep) { s.me = keep.me; s.rules = keep.rules; }
+  s.del = (keep && keep.del) || (S && S.del) || {};
   return s;
 }
 function normalize(s) {
   const d = sampleState();
   for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = k === 'tx' ? [] : d[k];
+  if (!s.del || typeof s.del !== 'object') s.del = {};
+  s.me = {salaryDay: 1, ...s.me};
   s.rules = {...d.rules, ...s.rules};
   s.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
   return s;
@@ -114,9 +121,12 @@ const LS = 'kharcha:v1';
 const UI = {tab: 'home', month: mk(today()), q: ''};
 function cacheLocal() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
 function loadLocal() { try { const r = localStorage.getItem(LS); return r ? normalize(JSON.parse(r)) : null; } catch (e) { return null; } }
-const SYNC_TXT = {local: 'Saved on this device', saving: 'Saving…', synced: 'Synced', error: "Couldn't sync", wait: 'Waiting for sync'};
-function setSync(s) { const el = $('#sync'); el.dataset.s = s; el.textContent = SYNC_TXT[s] || ''; }
-function metaOf() { const m = clone(S); delete m.tx; return m; }
+const SYNC_TXT = {local: 'On this device', saving: 'Saving…', synced: 'Synced', error: "Couldn't sync", wait: 'Syncing…', offline: 'Offline'};
+function setSync(s) { const el = $('#sync'); el.dataset.s = s; el.textContent = SYNC_TXT[s] || ''; el.setAttribute('aria-label', 'Sync status: ' + (SYNC_TXT[s] || '')); }
+function metaOf() { const m = clone(S); delete m.tx; delete m.del; return m; }
+function saveDirty() { if (!window.__standalone) return; try { localStorage.setItem('kharcha:dirty', JSON.stringify([...dirty])); } catch (e) {} }
+function loadDirty() { try { JSON.parse(localStorage.getItem('kharcha:dirty') || '[]').forEach(k => { if (k === 'meta' || /^tx_\d{4}-\d{2}$/.test(k)) dirty.add(k); }); } catch (e) {} }
+const online = () => !!dbc || srvActive();
 async function writeDoc(k) {
   const col = dbc.collection('data/users/' + uidv);
   if (k === 'meta') return col.doc('meta').set(metaOf());
@@ -126,6 +136,7 @@ async function writeDoc(k) {
 let flushT = 0;
 function flushSoon() { clearTimeout(flushT); flushT = setTimeout(flush, 350); }
 async function flush() {
+  if (srvActive()) return srvFlush();
   if (busy) return;
   if (!dbc) { setSync('local'); return; }
   busy = true;
@@ -139,9 +150,10 @@ async function flush() {
   finally { busy = false; if (dirty.size) flushSoon(); }
 }
 function commit(meta, months) {
-  if (meta) dirty.add('meta');
-  (months || []).forEach(m => dirty.add('tx_' + m));
-  cacheLocal(); setSync(dbc ? 'saving' : 'local'); flushSoon(); render();
+  const touched = trackTx();
+  if (meta) { dirty.add('meta'); S.mu = Date.now(); }
+  new Set([...(months || []), ...touched]).forEach(m => dirty.add('tx_' + m));
+  cacheLocal(); saveDirty(); setSync(online() ? 'saving' : 'local'); flushSoon(); render();
 }
 function applySnap(snap) {
   lastSnap = snap;
@@ -157,7 +169,7 @@ function applySnap(snap) {
   snap.docs.forEach(d => { if (d.id.startsWith('tx_')) next.tx.push(...clone(d.data().tx || [])); });
   const j = JSON.stringify(normalize(next));
   if (j === lastJSON && !snap.metadata.fromCache) { setSync('synced'); return; }
-  lastJSON = j; S = next; cacheLocal(); render();
+  lastJSON = j; S = next; seedFP(); cacheLocal(); render();
   setSync(snap.metadata.fromCache ? 'wait' : 'synced');
 }
 let waitT = 0;

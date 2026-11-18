@@ -1,16 +1,17 @@
 
 /* ---------- statement import (bank / UPI / card CSV) ---------- */
-const DEFAULT_RULES = `# keywords, separated by commas -> category name. First match wins.
-swiggy, zomato, eatsure, dominos, mcdonald, kfc, starbucks, cafe -> Eating out
-blinkit, zepto, bigbasket, instamart, dmart, jiomart, grocer -> Groceries & food
-uber, ola, rapido, redbus, irctc, metro, fastag, petrol, fuel, indigo -> Transport
-netflix, spotify, hotstar, prime video, youtube, apple.com, google play, jiocinema -> Subscriptions
-amazon, flipkart, myntra, ajio, nykaa, meesho -> Shopping
-jio, airtel, vodafone, bsnl, act fibernet, bescom, electricity, broadband, recharge -> Utilities & internet
-apollo, pharmeasy, 1mg, medplus, hospital, clinic, pharmacy -> Health
-rent, nobroker -> Rent / PG
+const DEFAULT_RULES = `# keywords, separated by commas -> category name. First match wins, top to bottom.
+blinkit, zepto, bigbasket, instamart, dmart, jiomart, nature's basket, milkbasket, country delight, licious, grocer -> Groceries & food
+udemy, coursera, datacamp, databricks, snowflake, github, openai, anthropic, claude.ai, chatgpt, jetbrains, leetcode, linkedin, oreilly, pluralsight, amazon web services, aws, google cloud, digitalocean, mongodb, vercel, render.com, namecheap, godaddy -> Learning & tools
+swiggy, zomato, eatsure, dominos, mcdonald, kfc, starbucks, third wave, blue tokai, chaayos, truffles, meghana, biryani, pizza, burger, restaurant, bakery, cafe -> Eating out
+namma metro, bmtc, bmrcl, namma yatri, blusmart, uber, ola, rapido, redbus, irctc, fastag, petrol, fuel, indigo, metro -> Transport
+netflix, spotify, hotstar, prime video, amazon prime, youtube, apple.com, google play, jiocinema -> Subscriptions
+amazon, flipkart, myntra, ajio, nykaa, meesho, decathlon -> Shopping
+jio, airtel, vodafone, bsnl, act fibernet, bescom, bwssb, electricity, broadband, recharge, indane -> Utilities & internet
+apollo, pharmeasy, 1mg, medplus, cult.fit, cultfit, hospital, clinic, pharmacy -> Health
+rent, nobroker, nestaway -> Rent / PG
 emi, loan -> Loan EMIs
-bookmyshow, pvr, inox, movie -> Outings`;
+bookmyshow, district, pvr, inox, movie, cubbon, nandi -> Outings`;
 let IMP = null;
 const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 function parseCSV(text) {

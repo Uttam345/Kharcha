@@ -9,14 +9,17 @@ const openPol = id => openEntity('policy', 'pols', [T('name', 'Policy', 'e.g. He
 const openAsset = id => openEntity('asset', 'assets', [T('name', 'Name', 'e.g. Mutual funds', true), N('value', 'Current value (₹)')], {name: '', value: 0}, id);
 const ACT = {
   close: closeSheet, fsave: formSave,
+  back: () => { if (window.__standalone && history.state && history.state.k === 'sub') history.back(); else go('more'); },
+  quick: el => openTx({cat: el.dataset.cat}), quickadd: () => openTx({}),
+  plus: () => { const a = $('#f-amt'); if (!a) return; const v = a.value.trim(); if (v && !/[+]$/.test(v)) a.value = v + '+'; a.focus(); },
   fdel: () => { const f = FORM; closeSheet(); if (f && f.onDelete) f.onDelete(); },
   cfm: () => { const f = CONFIRM; closeSheet(); if (f) f(); },
   copyta: () => { const ta = $('#ta'); ta.select(); try { navigator.clipboard.writeText(ta.value).then(() => toast('Copied'), () => { try { document.execCommand('copy'); toast('Copied'); } catch (e) {} }); } catch (e) { try { document.execCommand('copy'); } catch (_) {} } },
   mprev: () => { UI.month = addM(UI.month, -1); render(); },
   mnext: () => { UI.month = addM(UI.month, 1); render(); },
   fresh: () => confirmSheet('Clear the example entries, loan, card and policy? Your name, salary, budget limits and goals stay.', 'Start fresh', () => { const mo = allMonths(); S = freshState(S); commit(true, mo); toast('Ready for your numbers'); }),
-  wipe: () => confirmSheet('This deletes every entry, loan, card, policy and goal, including your synced copy.', 'Delete everything', () => { const mo = allMonths(); S = freshState(); S.me = {name: '', gross: 0, takeHome: 0}; S.goals = []; commit(true, mo); toast('All data deleted'); }),
-  editme: () => openForm({title: 'About you', fields: [T('name', 'Name'), N('gross', 'Gross salary a year (₹)'), N('takeHome', 'Take-home a month (₹)')], v: {...S.me}, onSave: v => { S.me = {name: v.name, gross: v.gross, takeHome: v.takeHome}; commit(true); }}),
+  wipe: () => confirmSheet('This deletes every entry, loan, card, policy and goal' + (srvActive() || dbc ? ', including your synced copy' : '') + '.', 'Delete everything', () => { const mo = allMonths(); S = freshState(); S.me = {name: '', gross: 0, takeHome: 0, salaryDay: 1}; S.goals = []; commit(true, mo); toast('All data deleted'); }),
+  editme: () => openForm({title: 'About you', fields: [T('name', 'Name'), N('gross', 'Gross salary a year (₹)'), N('takeHome', 'Take-home a month (₹)'), N('salaryDay', 'Salary credited on day')], v: {...S.me}, onSave: v => { S.me = {name: v.name, gross: v.gross, takeHome: v.takeHome, salaryDay: Math.min(31, Math.max(1, Math.round(v.salaryDay) || 1))}; commit(true); }}),
   editrules: () => openForm({title: 'Rules of thumb', fields: [P('needs', 'Needs'), P('wants', 'Wants'), P('save', 'Savings'), P('emi', 'EMIs at most, of take-home'), P('utilWatch', 'Card usage: watch above'), P('utilHigh', 'Card usage: high above'), P('danger', 'Danger zone above, of a limit'), N('efMonths', 'Emergency fund, months of needs')], v: {...S.rules, efMonths: S.efMonths || 6}, onSave: v => { S.rules = {needs: v.needs, wants: v.wants, save: v.save, emi: v.emi, utilWatch: v.utilWatch, utilHigh: v.utilHigh, danger: v.danger || 1.2}; S.efMonths = v.efMonths || 6; commit(true); }}),
   edithome: () => openForm({title: 'Home planner', fields: [N('price', 'Price of the home today (₹)'), P('growth', 'Price growth a year'), D('date', 'Target purchase date'), P('downPct', 'Down payment'), P('costPct', 'Registration and other costs'), P('rate', 'Home loan rate'), N('years', 'Loan tenure (years)')], v: {...S.home}, onSave: v => { S.home = {...S.home, ...v}; commit(true); }}),
   addcat: el => openCat(null, el.dataset.type), addgoal: () => openGoal(), addloan: () => openLoan(), addcard: () => openCard(), addpol: () => openPol(), addasset: () => openAsset(),
@@ -34,7 +37,7 @@ const ACT = {
   cardpaid: el => { const c = S.cards.find(x => x.id === el.dataset.id); if (!c) return; c.outstanding = 0; commit(true); toast('Bill marked paid. Not counted as spending.'); },
   renewed: el => { const p = S.pols.find(x => x.id === el.dataset.id); if (!p) return; p.renewal = addMonthsTo(p.renewal || today(), 12); commit(true); toast('Next renewal ' + dlabel(p.renewal)); },
   snap: () => { const s = {d: today(), a: assetsTotal(), l: liabTotal()}; S.snaps = S.snaps.filter(x => x.d !== s.d); S.snaps.push(s); S.snaps.sort((a, b) => a.d.localeCompare(b.d)); commit(true); toast('Snapshot saved'); },
-  ...EXPORTS, ...IMPORT_ACT, ...REPORT_ACT
+  ...EXPORTS, ...IMPORT_ACT, ...REPORT_ACT, ...ACCT_ACT
 };
 const EDIT = {'data-edit-tx': id => openTx({id}), 'data-edit-cat': id => openCat(id), 'data-edit-goal': id => openGoal(id), 'data-edit-loan': id => openLoan(id), 'data-edit-card': id => openCard(id), 'data-edit-pol': id => openPol(id), 'data-edit-asset': id => openAsset(id)};
 
@@ -48,7 +51,10 @@ document.addEventListener('click', e => {
   const a = t.closest('[data-act]'); if (a) { const fn = ACT[a.dataset.act]; if (fn && !a.disabled) fn(a); return; }
   for (const k in EDIT) { const el = t.closest('[' + k + ']'); if (el) { EDIT[k](el.getAttribute(k)); return; } }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { UI.q = e.target.value; $('#txlist').innerHTML = txList(); } });
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { UI.q = e.target.value; $('#txlist').innerHTML = txList(); }
+  if (e.target.id === 'f-amt') { const el = $('#amt-sum'); if (el) el.textContent = e.target.value.includes('+') ? '= ' + inr(sumExpr(e.target.value)) : ''; }
+});
 document.addEventListener('change', e => {
   if (e.target.id === 'imp' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'stmt' && e.target.files[0]) { startImport(e.target.files[0]); e.target.value = ''; }
@@ -64,7 +70,9 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('popstate', () => {
   if (BACKING) { BACKING = false; return; }
-  if (SHEET_H) { SHEET_H = false; closeSheet(); }
+  if (SHEET_H) { SHEET_H = false; closeSheet(); return; }
+  const t = location.hash.slice(1) || 'home';
+  if (VIEWS[t] && t !== UI.tab) { UI.tab = t; UI.q = ''; render(); window.scrollTo(0, 0); }
 });
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) { UI.tab = t; UI.q = ''; render(); } });
 $('#fab').addEventListener('click', () => openTx({}));
@@ -73,11 +81,15 @@ $('#fab').addEventListener('click', () => openTx({}));
 (function boot() {
   const had = loadLocal();
   S = had || sampleState();
+  if (!S.del) S.del = {};
+  seedFP(); initDevice();
+  if (srvActive()) loadDirty();
   const h = location.hash.slice(1); if (VIEWS[h]) UI.tab = h;
   setSync('local'); render();
   if (!had) cacheLocal();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-  connect();
+  connect(); initSync();
   if (/[?&]add=1\b/.test(location.search)) openTx({});
+  else if (!had && window.__standalone && !srvActive()) setTimeout(() => { if ($('#ov').hidden) openSetup(true); }, 450);
 })();
 </script>

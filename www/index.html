@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0d0e12">
 <meta name="mobile-web-app-capable" content="yes">
@@ -31,6 +31,7 @@
 <script>
 /* Standalone shell: native export (Android share sheet) or browser download, and the offline service worker. */
 window.__standalone = true;
+window.__cfg = {"api":""};
 (function () {
   var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
   window.__nativeSave = async function (filename, data) {
@@ -53,135 +54,197 @@ window.__standalone = true;
 })();
 </script>
 <style>
-/* Layout: one calm column. Sticky brand + pill tabs on top, one floating add button, sheets for every edit. */
+/* Mobile first. One column, a top bar, a bottom navigation bar, sheets for every edit.
+   All type is in rem so the system font size (and the Text size setting) scales it without breaking layout.
+   Touch targets are at least 2.75rem (44px at the default size). */
 :root{
   --bg:#0d0e12; --surface:#15171d; --surface-2:#1d2028; --line:#262a34; --line-2:#343949;
-  --ink:#f1f1f4; --ink-2:#b4b7c3; --ink-3:#7f8394;
-  --accent:#8d87c9; --accent-soft:rgba(141,135,201,.14);
+  --ink:#f1f1f4; --ink-2:#b9bccb; --ink-3:#8c90a3;
+  --accent:#8d87c9; --accent-soft:rgba(141,135,201,.15);
   --c-need:#5f86b0; --c-want:#b39ac9; --c-save:#62a58f; --c-over:#d1a15a; --c-danger:#c9605f;
   --good:var(--c-save); --warn:var(--c-over); --serious:var(--c-over); --crit:var(--c-danger);
-  --r:18px;
-  --font:'Plus Jakarta Sans','Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
-  --num:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --r:1.25rem;
+  --sat:var(--safe-area-inset-top,env(safe-area-inset-top,0px)); --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)); --sal:var(--safe-area-inset-left,env(safe-area-inset-left,0px)); --sar:var(--safe-area-inset-right,env(safe-area-inset-right,0px));
+  --nav:4rem; --col:44rem;
+  --font:'Plus Jakarta Sans','Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --num:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   color-scheme:dark;
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{background:var(--bg)}
-body{margin:0;color:var(--ink);font:400 14px/1.5 var(--num);-webkit-font-smoothing:antialiased;
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 110px}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
-#app{max-width:860px;margin:0 auto}
+html{font-size:calc(16px * var(--fz,1));-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--bg);overscroll-behavior-y:none}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 .9375rem/1.5 var(--num);-webkit-font-smoothing:antialiased;touch-action:manipulation;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow-wrap:break-word;
+  padding-left:var(--sal);padding-right:var(--sar)}
+input,textarea,select,.sel{-webkit-user-select:text;user-select:text}
+#app{max-width:var(--col);margin:0 auto;min-height:100vh;min-height:100dvh}
 button,input,select,textarea{font:inherit;color:inherit}
+button{touch-action:manipulation}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);padding-top:16px}
-.top .l1{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.brand{font:800 21px var(--font);letter-spacing:-.03em;color:var(--ink);text-decoration:none}
-.brand i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:3px}
-.sync{font-size:12px;color:var(--ink-3);display:flex;align-items:center;gap:7px}
-.sync::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+
+/* top bar */
+.appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:.5rem;min-height:3.5rem;padding:calc(var(--sat) + .5rem) 1rem .5rem;background:var(--bg)}
+@supports (background:color-mix(in srgb,red,blue)){.appbar{background:color-mix(in srgb,var(--bg) 90%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}}
+.brand{flex:none}
+.brand,.title{margin:0;font:800 1.375rem/1.2 var(--font);letter-spacing:-.03em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.brand i{display:inline-block;width:.45rem;height:.45rem;border-radius:50%;background:var(--accent);margin-left:.2rem}
+.title{font-size:1.1875rem;letter-spacing:-.015em;font-weight:700}
+.appbar .grow{flex:1}
+.sync{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;padding:0 .5rem;border:0;background:transparent;color:var(--ink-3);font:500 .75rem var(--num);cursor:pointer;border-radius:.875rem;white-space:nowrap}
+.sync::before{content:"";width:.4rem;height:.4rem;border-radius:50%;background:var(--ink-3);flex:none}
+html[data-fz=big] .sync,html:not([data-tab=home]) .sync{font-size:0;gap:0;min-width:2.75rem;justify-content:center}
+html[data-fz=big] .sync::before,html:not([data-tab=home]) .sync::before{width:.625rem;height:.625rem}
+@media(max-width:340px){.sync{font-size:0;gap:0;min-width:2.75rem;justify-content:center}.sync::before{width:.625rem;height:.625rem}}
 .sync[data-s=synced]::before{background:var(--good)}
-.sync[data-s=saving]::before{background:var(--warn)}
-.sync[data-s=error]::before,.sync[data-s=wait]::before{background:var(--crit)}
-.tabs{display:flex;gap:4px;overflow-x:auto;padding:12px 0 14px;scrollbar-width:none}
-.tabs::-webkit-scrollbar{display:none}
-.tab{flex:none;border:0;background:transparent;color:var(--ink-3);font:600 13px var(--font);padding:8px 14px;border-radius:999px;cursor:pointer;transition:background .12s,color .12s}
-.tab:hover{color:var(--ink)}
-.tab[aria-current=page]{background:var(--ink);color:var(--bg)}
-main{display:grid;gap:16px;padding-bottom:24px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;min-width:0}
-.lbl{font:700 11px var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
-.h1{font:800 clamp(40px,10vw,58px)/1.04 var(--font);letter-spacing:-.035em;margin:8px 0 6px}
-.h2{font:700 18px var(--font);letter-spacing:-.01em;margin:0}
-.big{font:800 26px/1.15 var(--font);letter-spacing:-.025em}
+.sync[data-s=saving]::before,.sync[data-s=offline]::before{background:var(--warn)}
+.sync[data-s=error]::before{background:var(--crit)}
+.avatar{flex:none;width:2.5rem;height:2.5rem;border-radius:50%;border:1px solid rgba(141,135,201,.4);background:var(--accent-soft);color:var(--accent);font:700 .9375rem var(--font);cursor:pointer;display:grid;place-items:center;padding:0;text-transform:uppercase}
+
+main{display:grid;gap:.875rem;padding:.25rem 1rem calc(var(--nav) + var(--sab) + 5.5rem)}
+
+/* bottom navigation */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);padding:0 var(--sar) var(--sab) var(--sal)}
+.nav-in{max-width:var(--col);margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--nav);padding:0 .25rem}
+.nav button{border:0;background:transparent;color:var(--ink-3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;font:600 .6875rem/1.1 var(--font);cursor:pointer;min-width:0;padding:.25rem 0}
+.nav .ic{width:3.5rem;height:1.875rem;border-radius:999px;display:grid;place-items:center;transition:background .15s,color .15s}
+.nav svg{width:1.5rem;height:1.5rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.nav button[aria-current=page]{color:var(--ink)}
+.nav button[aria-current=page] .ic{background:var(--accent-soft);color:var(--accent)}
+.nav button:active .ic{background:var(--surface-2)}
+.fab{position:fixed;right:max(1rem,var(--sar));bottom:calc(var(--nav) + var(--sab) + 1rem);width:3.5rem;height:3.5rem;border-radius:1.25rem;border:0;background:var(--accent);color:#0d0e12;font:500 2rem/1 var(--font);cursor:pointer;box-shadow:0 .5rem 1.5rem rgba(0,0,0,.5);z-index:24;display:grid;place-items:center;padding:0 0 .15rem;transition:transform .12s}
+.fab:active{transform:scale(.94)}
+
+/* content */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.125rem;min-width:0}
+.lbl{font:700 .6875rem var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
+.h1{font:800 clamp(2.1rem,10.5vw,3.25rem)/1.06 var(--font);letter-spacing:-.035em;margin:.5rem 0 .375rem;overflow-wrap:anywhere}
+.h2{font:700 1.125rem var(--font);letter-spacing:-.01em;margin:0}
+.big{font:800 1.625rem/1.15 var(--font);letter-spacing:-.025em;overflow-wrap:anywhere}
 .muted{color:var(--ink-3)} .ink2{color:var(--ink-2)}
 .n{font-variant-numeric:tabular-nums}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}
-.sec{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 2px 0}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);min-width:0}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:.875rem}
+@media(min-width:38rem){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sec{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem .75rem;margin:.5rem .125rem 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 0;border-top:1px solid var(--line);min-width:0}
 .row:first-child{border-top:0}
-.row.click{cursor:pointer}
-.row.click:hover .t{color:var(--accent)}
+.row.click{cursor:pointer;min-height:3.5rem}
+.row.click:active{background:var(--surface-2);box-shadow:0 0 0 .5rem var(--surface-2);border-radius:.5rem}
+@media(hover:hover){.row.click:hover .t{color:var(--accent)}}
 .grow{flex:1;min-width:0}
-.t{font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sub{font-size:12px;color:var(--ink-3)}
-.amt{font:600 14px var(--num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.t{font-weight:600;color:var(--ink);overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.sub{font-size:.8125rem;line-height:1.4;color:var(--ink-3)}
+.amt{font:600 .9375rem var(--num);font-variant-numeric:tabular-nums;white-space:nowrap}
 .right{text-align:right;flex:none}
-.dot{width:10px;height:10px;border-radius:50%;flex:none}
-.bar{height:6px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:8px}
+.dot{width:.65rem;height:.65rem;border-radius:50%;flex:none}
+.bar{height:.4rem;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:.5rem}
 .bar>i{display:block;height:100%;border-radius:999px;background:var(--c-need);transition:width .25s}
 .bar.sav>i{background:var(--c-save)}
 .bar.over>i{background:var(--c-over)}
 .bar.bad>i{background:var(--c-danger)}
-.stack{display:flex;gap:2px;height:14px;margin-top:18px}
+.stack{display:flex;gap:2px;height:.875rem;margin-top:1.125rem}
 .stack>i{display:block;border-radius:4px;min-width:3px;transition:flex .25s}
-.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:14px}
-.legend span{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-2)}
+.legend{display:flex;flex-wrap:wrap;gap:.4rem 1.125rem;margin-top:.875rem}
+.legend span{display:flex;align-items:center;gap:.45rem;font-size:.8125rem;color:var(--ink-2)}
 .legend b{color:var(--ink);font-weight:600}
-.sw{width:9px;height:9px;border-radius:3px;display:inline-block}
-.pill{display:inline-flex;align-items:center;gap:6px;font:600 11px var(--font);padding:3px 9px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
-.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3)}
+.sw{width:.6rem;height:.6rem;border-radius:3px;display:inline-block;flex:none}
+.pill{display:inline-flex;align-items:center;gap:.4rem;font:600 .6875rem var(--font);padding:.2rem .6rem;border-radius:999px;background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.pill::before{content:"";width:.4rem;height:.4rem;border-radius:50%;background:var(--ink-3)}
 .pill.good::before{background:var(--good)} .pill.warn::before{background:var(--warn)}
 .pill.mid::before{background:var(--serious)} .pill.bad::before{background:var(--crit)}
-.btn{font:600 13px var(--font);border:1px solid var(--line-2);background:transparent;color:var(--ink);padding:9px 14px;border-radius:12px;cursor:pointer;transition:background .12s}
-.btn:hover{background:var(--surface-2)}
+.keys{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin:.625rem 0 .125rem;font-size:.75rem;color:var(--ink-3)}
+.keys span{display:flex;align-items:center;gap:.45rem}
+
+/* buttons: big enough for a thumb */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:2.75rem;padding:0 1rem;font:600 .875rem var(--font);border:1px solid var(--line-2);background:transparent;color:var(--ink);border-radius:.875rem;cursor:pointer;transition:background .12s,transform .1s;text-align:center}
+.btn:active{background:var(--surface-2);transform:scale(.98)}
+@media(hover:hover){.btn:hover{background:var(--surface-2)}}
 .btn.pri{background:var(--accent);border-color:var(--accent);color:#0d0e12}
-.btn.pri:hover{filter:brightness(1.08)}
-.btn.sm{padding:6px 11px;font-size:12px;border-radius:10px}
-.btn.dng{color:#d98b8a;border-color:rgba(201,96,95,.45)}
+.btn.pri:active{filter:brightness(.92)}
+.btn.sm{min-height:2.5rem;padding:0 .875rem;font-size:.8125rem;border-radius:.75rem}
+.btn.dng{color:#e0908f;border-color:rgba(201,96,95,.5)}
+.btn[disabled]{opacity:.45;cursor:default;pointer-events:none}
 .danger{border-color:rgba(201,96,95,.4)}
-.keys{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 2px;font-size:12px;color:var(--ink-3)}
-.keys span{display:flex;align-items:center;gap:7px}
-.btn[disabled]{opacity:.45;cursor:default}
-.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.ico{border:0;background:transparent;color:var(--ink-2);cursor:pointer;padding:6px 10px;border-radius:10px;font:600 16px var(--font)}
-.ico:hover{background:var(--surface-2)}
-.mon{display:flex;align-items:center;gap:2px;font:700 14px var(--font)}
-.mon span{min-width:92px;text-align:center}
-.fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:#0d0e12;font:500 30px/1 var(--font);cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.5);z-index:25;transition:transform .12s}
-.fab:hover{transform:scale(1.06)}
-.note{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border:1px solid rgba(141,135,201,.35);border-radius:var(--r);padding:12px 16px;color:var(--ink-2)}
-.day{display:flex;justify-content:space-between;font:700 11px var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);padding:18px 0 2px}
-.empty{padding:28px 8px;text-align:center;color:var(--ink-3)}
-.search{display:flex;gap:10px;align-items:center}
-.f{display:grid;gap:6px;margin-top:14px}
-.f>label{font:600 12px var(--font);color:var(--ink-3)}
-.in{width:100%;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:11px 12px;font:500 14px var(--num);outline:0}
+.acts{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.875rem}
+.card>.acts .btn{flex:1 1 auto}
+.ico{display:grid;place-items:center;min-width:2.75rem;height:2.75rem;border:0;background:transparent;color:var(--ink-2);cursor:pointer;border-radius:.875rem;font:600 1.25rem var(--font);padding:0}
+.ico:active{background:var(--surface-2)}
+.mon{display:flex;align-items:center;gap:.125rem;font:700 .9375rem var(--font);margin:-.25rem -.5rem -.25rem 0}
+.mon span{min-width:0;padding:0 .25rem;text-align:center;white-space:nowrap}
+.note{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;background:var(--accent-soft);border:1px solid rgba(141,135,201,.35);border-radius:var(--r);padding:.875rem 1rem;color:var(--ink-2)}
+.day{display:flex;justify-content:space-between;font:700 .6875rem var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);padding:1.125rem 0 .125rem}
+.empty{padding:1.75rem .5rem;text-align:center;color:var(--ink-3)}
+.search{display:flex;gap:.625rem;align-items:center}
+.search .in{min-width:0}
+
+/* quick add and tiles */
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:1rem}
+.quick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4rem;min-height:4.25rem;padding:.5rem .25rem;border:1px solid var(--line);background:var(--surface-2);border-radius:1rem;cursor:pointer;font:600 .6875rem/1.15 var(--font);color:var(--ink-2);min-width:0}
+.quick button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick button:active{transform:scale(.96);background:var(--line)}
+.tiles{display:grid;padding:.25rem 0}
+.tile{display:flex;align-items:center;gap:.875rem;min-height:4rem;padding:.75rem 1rem;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer;width:100%;border-top:1px solid var(--line)}
+.tile:first-child{border-top:0}
+.tile:active{background:var(--surface-2)}
+.tile .ti{flex:none;width:2.5rem;height:2.5rem;border-radius:.875rem;background:var(--surface-2);color:var(--accent);display:grid;place-items:center}
+.tile svg{width:1.375rem;height:1.375rem;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tile .t{white-space:normal}
+.tile::after{content:"›";flex:none;color:var(--ink-3);font:600 1.5rem var(--font)}
+
+/* forms */
+.f{display:grid;gap:.4rem;margin-top:.875rem}
+.f>label{font:600 .75rem var(--font);color:var(--ink-3)}
+.in{width:100%;min-height:3rem;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);border-radius:.875rem;padding:.7rem .875rem;font:500 1rem var(--num);outline:0;-webkit-appearance:none;appearance:none}
+select.in{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50%),linear-gradient(135deg,var(--ink-3) 50%,transparent 50%);background-position:calc(100% - 1.25rem) 55%,calc(100% - .9rem) 55%;background-size:.35rem .35rem;background-repeat:no-repeat;padding-right:2.25rem}
 .in:focus{border-color:var(--accent)}
-textarea.in{min-height:190px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
-.amtbox{display:flex;align-items:baseline;gap:6px;padding:14px 0 4px}
-.amtbox span{font:700 30px var(--font);color:var(--ink-3)}
-.amtbox input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font:800 46px var(--font);letter-spacing:-.03em}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:600 12.5px var(--font);padding:7px 12px;border-radius:999px;cursor:pointer}
+textarea.in{min-height:12rem;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8125rem;line-height:1.5}
+.amtbox{display:flex;align-items:center;gap:.5rem;padding:.75rem 0 .25rem}
+.amtbox span{font:700 1.875rem var(--font);color:var(--ink-3)}
+.amtbox input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font:800 2.75rem var(--font);letter-spacing:-.03em}
+.amtbox .plus{flex:none;width:2.75rem;height:2.75rem;border-radius:.875rem;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:600 1.375rem var(--font);cursor:pointer;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.chip{min-height:2.5rem;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:600 .8125rem var(--font);padding:0 .875rem;border-radius:999px;cursor:pointer}
 .chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface-2);border-radius:12px;padding:3px;gap:3px}
-.seg button{border:0;background:transparent;color:var(--ink-3);font:600 13px var(--font);padding:8px;border-radius:9px;cursor:pointer}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--surface-2);border-radius:.875rem;padding:.2rem;gap:.2rem}
+.seg button{min-height:2.5rem;border:0;background:transparent;color:var(--ink-3);font:600 .8125rem var(--font);padding:0 .25rem;border-radius:.7rem;cursor:pointer}
 .seg button.on{background:var(--ink);color:var(--bg)}
-.ov{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,6,9,.66)}
-.sheet{width:100%;max-width:480px;max-height:92%;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:22px 22px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px))}
-.sheet .hd{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.sheet .acts{margin-top:20px}
+.check{display:flex;align-items:center;gap:.75rem;min-height:3rem;padding:.25rem 0;cursor:pointer}
+.check input{width:1.375rem;height:1.375rem;accent-color:var(--accent);flex:none}
+.hint{font-size:.75rem;color:var(--ink-3);margin-top:.25rem}
+
+/* sheets */
+.ov{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,6,9,.72);padding-bottom:var(--kb,0px)}
+.sheet{width:100%;max-width:30rem;max-height:calc(100vh - var(--sat) - 1rem - var(--kb,0px));max-height:calc(100dvh - var(--sat) - 1rem - var(--kb,0px));overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:1.5rem 1.5rem 0 0;padding:.5rem 1.25rem 0;animation:rise .18s ease-out}
+.sheet .grab{width:2.5rem;height:.25rem;border-radius:999px;background:var(--line-2);margin:0 auto .5rem}
+.sheet .hd{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.sheet .acts{position:sticky;bottom:0;margin:1.25rem -1.25rem 0;padding:.75rem 1.25rem calc(.75rem + var(--sab));background:var(--surface);border-top:1px solid var(--line);flex-wrap:nowrap}
 .sheet .acts .grow{flex:1}
-@media(min-width:640px){.ov{align-items:center}.sheet{border-radius:22px}}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--ink);color:var(--bg);font:600 13px var(--font);padding:10px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:90%}
-svg text{fill:var(--ink-3);font:500 11px var(--num)}
+.sheet .acts .btn{flex:0 0 auto}
+.sheet .acts .btn.pri{flex:1 1 auto}
+@keyframes rise{from{transform:translateY(1.5rem);opacity:.6}to{transform:none;opacity:1}}
+@media(min-width:640px){.ov{align-items:center}.sheet{border-radius:1.5rem;border-bottom:1px solid var(--line);max-height:90vh;max-height:90dvh}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + var(--sab) + 1rem);z-index:50;background:var(--ink);color:var(--bg);font:600 .8125rem var(--font);padding:.7rem 1rem;border-radius:.875rem;box-shadow:0 .5rem 1.5rem rgba(0,0,0,.5);max-width:calc(100% - 2rem)}
+svg text{fill:var(--ink-3);font:500 .6875rem var(--num)}
 svg .cur{fill:var(--ink-2)}
-.kv{display:grid;grid-template-columns:1fr auto;gap:8px 16px}
-.kv dt{color:var(--ink-3)} .kv dd{margin:0;text-align:right;font-weight:600}
-kbd{font:600 11px var(--num);background:var(--surface-2);border:1px solid var(--line-2);border-radius:6px;padding:1px 6px;color:var(--ink-2)}
-@media(max-width:520px){.card{padding:16px}.mon span{min-width:80px}}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem 1rem}
+.kv dt{color:var(--ink-3)} .kv dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+kbd{font:600 .6875rem var(--num);background:var(--surface-2);border:1px solid var(--line-2);border-radius:6px;padding:1px 6px;color:var(--ink-2)}
+@media(hover:none),(pointer:coarse){.desk{display:none}}
+@media(max-width:23rem){.card{padding:1rem}.nav button{font-size:.625rem}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
-  <header class="top">
-    <div class="l1"><a class="brand" href="#home">kharcha<i></i></a><span id="sync" class="sync" data-s="local">Starting…</span></div>
-    <nav id="tabs" class="tabs" aria-label="Sections"></nav>
+  <header class="appbar">
+    <button id="back" class="ico" data-act="back" aria-label="Back" hidden>‹</button>
+    <h1 id="title" class="brand">kharcha<i></i></h1>
+    <span class="grow"></span>
+    <button id="sync" class="sync" data-act="syncnow" data-s="local" aria-label="Sync status">Starting…</button>
+    <button id="avatar" class="avatar" data-go="prefs" aria-label="Settings and account">K</button>
   </header>
   <main id="main"></main>
 </div>
+<nav id="nav" class="nav" aria-label="Sections"></nav>
 <button id="fab" class="fab" aria-label="Add transaction" title="Add (N)">+</button>
 <div id="ov" class="ov" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -235,7 +298,7 @@ function sampleState() {
     {id:'health', name:'Health', type:'need', limit:1000}, {id:'emi', name:'Loan EMIs', type:'need', fixed:'1', auto:'emi'},
     {id:'out', name:'Eating out', type:'want', limit:3000}, {id:'shop', name:'Shopping', type:'want', limit:2000},
     {id:'subs', name:'Subscriptions', type:'want', fixed:'1', limit:800}, {id:'fun', name:'Outings', type:'want', limit:2000},
-    {id:'misc', name:'Everything else', type:'want', limit:1000}
+    {id:'learn', name:'Learning & tools', type:'want', limit:1000}, {id:'misc', name:'Everything else', type:'want', limit:1000}
   ];
   const t = (d, kind, amt, cat, note, extra) => ({id: uid8(), d, kind, amt, cat, note, mode: 'UPI', ...extra});
   const dd = Math.min(now.getDate(), 28);
@@ -249,8 +312,8 @@ function sampleState() {
     t(day(pm, 2), 'sav', 4500, '', 'Monthly top-up', {goal: 'g-ef'}), t(day(pm, 2), 'sav', 2500, '', 'Monthly top-up', {goal: 'g-trip'})
   ];
   return {
-    v: 1, sample: true, efMonths: 6,
-    me: {name: 'Uttam', gross: 700000, takeHome: 50000},
+    v: 1, sample: true, efMonths: 6, mu: 0, del: {},
+    me: {name: 'Uttam', gross: 700000, takeHome: 50000, salaryDay: 1},
     rules: {needs: .5, wants: .3, save: .2, emi: .4, utilWatch: .3, utilHigh: .5, danger: 1.2},
     cats,
     goals: [
@@ -265,7 +328,7 @@ function sampleState() {
     pols: [{id:'p1', name:'Health insurance · example', insurer:'Your insurer', cover:500000, premium:6000, renewal:addMonthsTo(today(), 4), nominee:''}],
     assets: [{id:'a1', name:'Savings account', value:25000}, {id:'a2', name:'EPF', value:20000}],
     snaps: [], stmtRules: DEFAULT_RULES,
-    home: {price:4000000, growth:.05, date:addMonthsTo(today(), 96), downPct:.2, costPct:.06, rate:.0875, years:20},
+    home: {price:6000000, growth:.06, date:addMonthsTo(today(), 120), downPct:.2, costPct:.07, rate:.0875, years:20},
     tx
   };
 }
@@ -274,11 +337,14 @@ function freshState(keep) {
   Object.assign(s, {sample: false, tx: [], loans: [], cards: [], pols: [], assets: [], snaps: []});
   s.goals.forEach(g => { g.opening = 0; });
   if (keep) { s.me = keep.me; s.rules = keep.rules; }
+  s.del = (keep && keep.del) || (S && S.del) || {};
   return s;
 }
 function normalize(s) {
   const d = sampleState();
   for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = k === 'tx' ? [] : d[k];
+  if (!s.del || typeof s.del !== 'object') s.del = {};
+  s.me = {salaryDay: 1, ...s.me};
   s.rules = {...d.rules, ...s.rules};
   s.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
   return s;
@@ -291,9 +357,12 @@ const LS = 'kharcha:v1';
 const UI = {tab: 'home', month: mk(today()), q: ''};
 function cacheLocal() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
 function loadLocal() { try { const r = localStorage.getItem(LS); return r ? normalize(JSON.parse(r)) : null; } catch (e) { return null; } }
-const SYNC_TXT = {local: 'Saved on this device', saving: 'Saving…', synced: 'Synced', error: "Couldn't sync", wait: 'Waiting for sync'};
-function setSync(s) { const el = $('#sync'); el.dataset.s = s; el.textContent = SYNC_TXT[s] || ''; }
-function metaOf() { const m = clone(S); delete m.tx; return m; }
+const SYNC_TXT = {local: 'On this device', saving: 'Saving…', synced: 'Synced', error: "Couldn't sync", wait: 'Syncing…', offline: 'Offline'};
+function setSync(s) { const el = $('#sync'); el.dataset.s = s; el.textContent = SYNC_TXT[s] || ''; el.setAttribute('aria-label', 'Sync status: ' + (SYNC_TXT[s] || '')); }
+function metaOf() { const m = clone(S); delete m.tx; delete m.del; return m; }
+function saveDirty() { if (!window.__standalone) return; try { localStorage.setItem('kharcha:dirty', JSON.stringify([...dirty])); } catch (e) {} }
+function loadDirty() { try { JSON.parse(localStorage.getItem('kharcha:dirty') || '[]').forEach(k => { if (k === 'meta' || /^tx_\d{4}-\d{2}$/.test(k)) dirty.add(k); }); } catch (e) {} }
+const online = () => !!dbc || srvActive();
 async function writeDoc(k) {
   const col = dbc.collection('data/users/' + uidv);
   if (k === 'meta') return col.doc('meta').set(metaOf());
@@ -303,6 +372,7 @@ async function writeDoc(k) {
 let flushT = 0;
 function flushSoon() { clearTimeout(flushT); flushT = setTimeout(flush, 350); }
 async function flush() {
+  if (srvActive()) return srvFlush();
   if (busy) return;
   if (!dbc) { setSync('local'); return; }
   busy = true;
@@ -316,9 +386,10 @@ async function flush() {
   finally { busy = false; if (dirty.size) flushSoon(); }
 }
 function commit(meta, months) {
-  if (meta) dirty.add('meta');
-  (months || []).forEach(m => dirty.add('tx_' + m));
-  cacheLocal(); setSync(dbc ? 'saving' : 'local'); flushSoon(); render();
+  const touched = trackTx();
+  if (meta) { dirty.add('meta'); S.mu = Date.now(); }
+  new Set([...(months || []), ...touched]).forEach(m => dirty.add('tx_' + m));
+  cacheLocal(); saveDirty(); setSync(online() ? 'saving' : 'local'); flushSoon(); render();
 }
 function applySnap(snap) {
   lastSnap = snap;
@@ -334,7 +405,7 @@ function applySnap(snap) {
   snap.docs.forEach(d => { if (d.id.startsWith('tx_')) next.tx.push(...clone(d.data().tx || [])); });
   const j = JSON.stringify(normalize(next));
   if (j === lastJSON && !snap.metadata.fromCache) { setSync('synced'); return; }
-  lastJSON = j; S = next; cacheLocal(); render();
+  lastJSON = j; S = next; seedFP(); cacheLocal(); render();
   setSync(snap.metadata.fromCache ? 'wait' : 'synced');
 }
 let waitT = 0;
@@ -420,30 +491,59 @@ function upcoming(horizon) {
   });
   S.cards.forEach(c => { if ((+c.outstanding || 0) > 0 && c.dueDay) out.push({d: dueDate(c.dueDay), t: c.name, s: 'Card bill', amt: +c.outstanding}); });
   S.pols.forEach(p => { if (p.renewal) out.push({d: p.renewal, t: p.name, s: 'Renewal', amt: +p.premium || 0}); });
+  if (+S.me.takeHome > 0 && S.me.salaryDay) out.push({d: dueDate(+S.me.salaryDay), t: 'Salary', s: 'Income', amt: +S.me.takeHome, inc: true});
   return out.filter(x => daysTo(x.d) <= horizon).sort((a, b) => a.d.localeCompare(b.d));
 }
 const assetsTotal = () => S.assets.reduce((a, x) => a + (+x.value || 0), 0);
 const liabTotal = () => S.loans.reduce((a, l) => a + (+l.principal || 0), 0) + S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0);
 
-/* ---------- shell: tabs + routing ---------- */
-const TABS = [['home', 'Home'], ['activity', 'Activity'], ['budget', 'Budget'], ['insights', 'Insights'], ['goals', 'Goals'], ['debts', 'Debts'], ['cover', 'Cover'], ['wealth', 'Wealth'], ['prefs', 'Settings']];
+/* ---------- shell: bottom navigation + routing ---------- */
+const APP_V = '2.0';
+const ICONS = {
+  home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V19h12v-8.5"/>',
+  activity: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="18" r=".9"/>',
+  budget: '<path d="M12 3.5V12h8.5"/><path d="M20.4 15.5A8.6 8.6 0 1 1 8.5 3.6"/>',
+  goals: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".8"/>',
+  more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+  insights: '<path d="M5 19v-6M12 19V5M19 19v-9"/>',
+  debts: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10.5h18M7 15h3"/>',
+  cover: '<path d="M12 3 5 6v5.5c0 4.2 2.9 7.3 7 9.5 4.1-2.2 7-5.3 7-9.5V6z"/><path d="m9.5 12 2 2 3.5-4"/>',
+  wealth: '<path d="m3 17 5-5 4 3 8-8"/><path d="M15 7h5v5"/>',
+  prefs: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k] || ''}</svg>`;
+const NAV = [['home', 'Home'], ['activity', 'Activity'], ['budget', 'Budget'], ['goals', 'Goals'], ['more', 'More']];
+const SUB = [['insights', 'Insights', 'Forecast, savings rate, what changed'], ['debts', 'Loans & cards', 'EMIs, payoff dates, card usage'], ['cover', 'Insurance', 'Policies, cover, renewals'], ['wealth', 'Net worth', 'What you own and what you owe'], ['prefs', 'Settings', 'Profile, account, sync and your data']];
+const TABS = [...NAV.slice(0, 4), ...SUB];
+const isSub = t => SUB.some(x => x[0] === t);
 const VIEWS = {};
-function drawTabs() {
-  $('#tabs').innerHTML = TABS.map(([id, l]) => `<button class="tab" data-go="${id}"${UI.tab === id ? ' aria-current="page"' : ''}>${l}</button>`).join('');
-  const cur = $('#tabs [aria-current]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({inline: 'center', block: 'nearest'});
+function drawNav() {
+  const cur = NAV.some(n => n[0] === UI.tab) ? UI.tab : 'more';
+  $('#nav').innerHTML = '<div class="nav-in">' + NAV.map(([id, l]) => `<button data-go="${id}"${cur === id ? ' aria-current="page"' : ''}><span class="ic">${ico(id)}</span>${l}</button>`).join('') + '</div>';
+}
+function drawBar() {
+  const sub = SUB.find(s => s[0] === UI.tab), t = $('#title');
+  document.documentElement.dataset.tab = UI.tab;
+  $('#back').hidden = !sub;
+  if (UI.tab === 'home') { t.className = 'brand'; t.innerHTML = 'kharcha<i></i>'; }
+  else { t.className = 'title'; t.textContent = sub ? sub[1] : (NAV.find(n => n[0] === UI.tab) || [0, 'Kharcha'])[1]; }
+  $('#fab').hidden = !(UI.tab === 'home' || UI.tab === 'activity');
+  $('#avatar').textContent = ((S.me && S.me.name) || srvUser() || 'K').trim().charAt(0) || 'K';
 }
 function render() {
   if (!S) return;
-  drawTabs();
-  const note = S.sample ? `<div class="note"><span>This is example data so you can see how everything fits. Your name and ₹7,00,000 salary are real; the rest is placeholder.</span><button class="btn sm" data-act="fresh">Start fresh</button></div>` : '';
+  drawNav(); drawBar();
+  const note = S.sample && (UI.tab === 'home' || UI.tab === 'prefs') ? `<div class="note"><span>Example data. Make it yours.</span><button class="btn sm pri" data-act="setup">Set up</button></div>` : '';
   $('#main').innerHTML = note + (VIEWS[UI.tab] || VIEWS.home)();
 }
 function go(tab) {
   if (!VIEWS[tab]) tab = 'home';
   UI.tab = tab; UI.q = '';
-  if (location.hash !== '#' + tab) { try { history.replaceState(null, '', '#' + tab); } catch (e) { location.hash = tab; } }
+  try { if (window.__standalone && isSub(tab) && !(history.state && history.state.k === 'sub')) history.pushState({k: 'sub'}, '', '#' + tab); else history.replaceState(history.state && history.state.k === 'sub' && isSub(tab) ? history.state : null, '', '#' + tab); } catch (e) { location.hash = tab; }
   render(); window.scrollTo(0, 0);
 }
+VIEWS.more = () => `<section class="card"><div class="tiles">${SUB.map(([id, t, s]) => `<button class="tile" data-go="${id}"><span class="ti">${ico(id)}</span><span class="grow"><span class="t" style="display:block">${t}</span><span class="sub">${s}</span></span></button>`).join('')}</div></section>
+  <div class="sub" style="text-align:center;padding:.25rem">Kharcha ${APP_V}</div>`;
 const monthBar = () => `<div class="mon"><button class="ico" data-act="mprev" aria-label="Previous month">‹</button><span>${mlabel(UI.month)}</span><button class="ico" data-act="mnext" aria-label="Next month">›</button></div>`;
 const pill = (txt, cls) => `<span class="pill ${cls || ''}">${esc(txt)}</span>`;
 const bar = (p, tone) => `<div class="bar ${tone || ''}"><i style="width:${Math.max(0, Math.min(1, p)) * 100}%"></i></div>`;
@@ -468,19 +568,27 @@ function spendChart() {
   }).join('');
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Spending over the last six months"><line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="var(--line)"/>${bars}</svg>`;
 }
+function quickCats() {
+  const since = ymd(new Date(Date.now() - 45 * 864e5)), n = {};
+  S.tx.forEach(t => { if (t.kind === 'exp' && t.d >= since) n[t.cat] = (n[t.cat] || 0) + 1; });
+  const ok = S.cats.filter(c => !c.auto);
+  return [...ok.filter(c => n[c.id]).sort((x, y) => n[y.id] - n[x.id]), ...ok.filter(c => !n[c.id])].slice(0, 3);
+}
 VIEWS.home = () => {
   const m = UI.month, st = stats(m), cur = m === mk(today()), now = new Date();
   const hi = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
   const dim = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), dleft = cur ? dim - now.getDate() + 1 : 0;
   const total = Math.max(st.income, st.need + st.want + st.sav, 1), rest = Math.max(0, st.income - st.need - st.want - st.sav);
   const seg = (v, c) => v > 0 ? `<i style="flex:${v / total};background:${c}"></i>` : '';
-  const planned = needsLimit() + wantsLimit();
+  const planned = needsLimit() + wantsLimit(), f = forecast(m), ratio = f.planned ? f.proj / f.planned : 0;
+  const fTone = ratio > S.rules.danger ? ['Danger zone', 'bad'] : ratio > 1 ? ['Out of budget', 'mid'] : ['On track', 'good'];
   const up = upcoming(30);
+  const quick = cur ? `<div class="quick" aria-label="Quick add">${quickCats().map(c => `<button data-act="quick" data-cat="${c.id}"><i class="dot" style="background:${KIND_COL[c.type]}"></i><span>${esc(c.name)}</span></button>`).join('')}<button data-act="quickadd"><b style="font:600 1.25rem/1 var(--font)">+</b><span>Other</span></button></div>` : '';
   return `
   <section class="card">
-    <div class="sec" style="margin:0"><span class="lbl">${esc(hi)}, ${esc(S.me.name || 'there')}</span>${monthBar()}</div>
+    <div class="sec" style="margin:0"><span class="lbl">${esc(hi)}${S.me.name ? ', ' + esc(S.me.name) : ''}</span>${monthBar()}</div>
     <div class="h1 n" style="color:${st.left < 0 ? 'var(--c-danger)' : 'var(--ink)'}">${inr(st.left)}</div>
-    <div class="ink2">left this month${cur && dleft > 0 && st.left > 0 ? ` · about <b class="n">${inr(st.left / dleft)}</b> a day for ${dleft} more day${dleft > 1 ? 's' : ''}` : st.left < 0 ? ' · you are over what you earn this month' : ''}</div>
+    <div class="ink2">left this month${cur && dleft > 0 && st.left > 0 ? ` · about <b class="n">${inr(st.left / dleft)}</b> a day for ${dleft} more day${dleft > 1 ? 's' : ''}` : st.left < 0 ? ' · over what you earn this month' : ''}</div>
     <div class="stack" role="img" aria-label="Where this month's income went">${seg(st.need, 'var(--c-need)')}${seg(st.want, 'var(--c-want)')}${seg(st.sav, 'var(--c-save)')}${seg(rest, 'var(--line)')}</div>
     <div class="legend">
       <span><i class="sw" style="background:var(--c-need)"></i>Needs <b class="n">${inr(st.need)}</b></span>
@@ -488,17 +596,21 @@ VIEWS.home = () => {
       <span><i class="sw" style="background:var(--c-save)"></i>Saved <b class="n">${inr(st.sav)}</b></span>
       <span><i class="sw" style="background:var(--line)"></i>Left <b class="n">${inr(rest)}</b></span>
     </div>
-    <div class="row" style="margin-top:14px;align-items:flex-start"><div class="grow"><div class="sub">Spent vs planned</div>${bar(planned ? st.exp / planned : 0, spendTone(planned ? st.exp / planned : 0))}</div><div class="right amt">${inr(st.exp)} <span class="muted">/ ${inr(planned)}</span></div></div>
+    ${quick}
   </section>
   <div class="grid2">
-    <section class="card"><div class="lbl">Coming up · 30 days</div>
-      ${up.length ? up.map(x => { const d = daysTo(x.d); return `<div class="row"><div class="grow"><div class="t">${esc(x.t)}</div><div class="sub">${x.s} · ${dlabel(x.d)}</div></div><div class="right"><div class="amt">${inr(x.amt)}</div>${pill(d < 0 ? 'Overdue' : inDays(d), d < 0 ? 'bad' : d <= 3 ? 'warn' : '')}</div></div>`; }).join('') : '<div class="empty">Nothing due in the next 30 days.</div>'}
+    <section class="card"><div class="sec" style="margin:0 0 .5rem"><span class="lbl">${f.live && f.left > 0 ? 'Month-end forecast' : 'Spent vs plan'}</span><button class="btn sm" data-go="insights">Details</button></div>
+      <div class="row" style="align-items:flex-start;border:0;padding:0"><div class="grow"><div class="n" style="font:800 1.375rem var(--font)">${inr(f.live && f.left > 0 ? f.proj : st.exp)}</div><div class="sub">${f.live && f.left > 0 ? 'projected spending' : 'spent'} · plan ${inr(planned)}</div></div>${pill(fTone[0], fTone[1])}</div>
+      ${bar(planned ? (f.live && f.left > 0 ? f.proj : st.exp) / planned : 0, spendTone(planned ? (f.live && f.left > 0 ? f.proj : st.exp) / planned : 0))}
     </section>
-    <section class="card"><div class="lbl">Spending · last 6 months</div><div style="margin-top:10px">${spendChart()}</div></section>
+    <section class="card"><div class="lbl">Coming up · 30 days</div>
+      ${up.length ? up.map(x => { const d = daysTo(x.d); return `<div class="row"><div class="grow"><div class="t">${esc(x.t)}</div><div class="sub">${x.s} · ${dlabel(x.d)}</div></div><div class="right"><div class="amt"${x.inc ? ' style="color:var(--accent)"' : ''}>${x.inc ? '+' : ''}${inr(x.amt)}</div>${pill(d < 0 ? 'Overdue' : inDays(d), d < 0 ? 'bad' : d <= 3 && !x.inc ? 'warn' : '')}</div></div>`; }).join('') : '<div class="empty">Nothing due in the next 30 days.</div>'}
+    </section>
   </div>
-  <section class="card"><div class="sec" style="margin:0 0 4px"><span class="lbl">Goals</span><button class="btn sm" data-go="goals">All goals</button></div>
-    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:8px">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
-  </section>`;
+  <section class="card"><div class="sec" style="margin:0 0 .25rem"><span class="lbl">Goals</span><button class="btn sm" data-go="goals">All goals</button></div>
+    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:.75rem"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:.5rem">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
+  </section>
+  <section class="card"><div class="lbl">Spending · last 6 months</div><div style="margin-top:.625rem">${spendChart()}</div></section>`;
 };
 
 const catName = t => t.kind === 'exp' ? (catById(t.cat) || {name: 'Other'}).name : t.kind === 'inc' ? 'Income' : ((S.goals.find(g => g.id === t.goal) || {name: 'Savings'}).name);
@@ -520,7 +632,7 @@ function txList() {
 VIEWS.activity = () => {
   const st = stats(UI.month);
   return `<section class="card"><div class="sec" style="margin:0 0 12px"><span class="lbl">${st.tx.length} entr${st.tx.length === 1 ? 'y' : 'ies'}</span>${monthBar()}</div>
-    <div class="search"><input id="q" class="in" type="search" placeholder="Search notes, categories, UPI…" value="${esc(UI.q)}" autocomplete="off"><label class="btn sm" for="stmt" style="cursor:pointer;flex:none">Import statement</label></div>
+    <div class="search"><input id="q" class="in" type="search" placeholder="Search notes, categories, UPI…" value="${esc(UI.q)}" autocomplete="off"><label class="btn sm" for="stmt" style="cursor:pointer;flex:none">Import CSV</label></div>
     <div id="txlist">${txList()}</div></section>`;
 };
 
@@ -643,24 +755,25 @@ VIEWS.wealth = () => {
 };
 
 VIEWS.prefs = () => {
-  const tx = taxNew(+S.me.gross || 0), r = S.rules;
+  const tx = taxNew(+S.me.gross || 0), r = S.rules, synced = srvActive() || !!dbc;
   return `
   <div class="grid2">
   <section class="card"><div class="sec" style="margin:0"><span class="lbl">You</span><button class="btn sm" data-act="editme">Edit</button></div>
-    ${kv([['Name', esc(S.me.name || '–')], ['Gross salary a year', inr(S.me.gross)], ['Take-home a month', inr(S.me.takeHome)]])}</section>
+    ${kv([['Name', esc(S.me.name || '–')], ['Gross salary a year', inr(S.me.gross)], ['Take-home a month', inr(S.me.takeHome)], ['Salary credited on', 'day ' + (S.me.salaryDay || 1)]])}</section>
+  ${accountCard()}
+  <section class="card"><div class="lbl">Your data</div>
+    <div class="sub" style="margin-top:.375rem">Exports are made on this device, so they work offline.</div>
+    <div class="acts"><button class="btn sm pri" data-act="report">Share report</button><button class="btn sm" data-act="exp-json">Backup (JSON)</button><button class="btn sm" data-act="exp-tx">Transactions (CSV)</button><button class="btn sm" data-act="exp-goals">Goals (CSV)</button><button class="btn sm" data-act="exp-debts">Debts (CSV)</button><button class="btn sm" data-act="exp-cover">Insurance (CSV)</button></div>
+    <div class="acts"><label class="btn sm" for="stmt" style="cursor:pointer">Import statement (CSV)</label><button class="btn sm" data-act="imp-rules">Category rules</button><label class="btn sm" for="imp" style="cursor:pointer">Restore from backup</label><input id="imp" type="file" accept=".json,application/json" hidden>${S.sample ? '<button class="btn sm" data-act="fresh">Clear example data</button>' : ''}</div></section>
+  ${deviceCard()}
   <section class="card"><div class="lbl">Income tax estimate</div>
     ${kv([['Standard deduction', inr(75000)], ['Taxable income', inr(tx.taxable)], ['Estimated tax a year', inr(tx.tax)], ['Per month', inr(tx.tax / 12)]])}
-    <div class="sub" style="margin-top:12px">New regime, FY 2026-27: nil up to ₹4 lakh, rebate up to ₹60,000 when taxable income is ₹12 lakh or less. Salary only; confirm with a CA.</div></section>
+    <div class="sub" style="margin-top:.75rem">New regime, FY 2026-27: nil up to ₹4 lakh, rebate up to ₹60,000 when taxable income is ₹12 lakh or less. Salary only; confirm with a CA.</div></section>
   <section class="card"><div class="sec" style="margin:0"><span class="lbl">Rules of thumb</span><button class="btn sm" data-act="editrules">Edit</button></div>
     ${kv([['Needs / wants / savings', pct(r.needs) + ' / ' + pct(r.wants) + ' / ' + pct(r.save)], ['EMIs at most', pct(r.emi) + ' of take-home'], ['Card usage: watch / high', pct(r.utilWatch) + ' / ' + pct(r.utilHigh)], ['Danger zone above', pct(r.danger) + ' of a limit'], ['Emergency fund', (S.efMonths || 6) + ' months of needs']])}</section>
-  <section class="card"><div class="lbl">Your data</div>
-    <div class="sub" style="margin-top:6px">${dbc ? 'Saved to your private space and synced across your devices. Only you can read it.' : 'Saved on this device only. Export a backup now and then.'}</div>
-    <div class="acts"><button class="btn sm pri" data-act="report">Share report</button><button class="btn sm" data-act="exp-json">Backup (JSON)</button><button class="btn sm" data-act="exp-tx">Transactions (CSV)</button><button class="btn sm" data-act="exp-goals">Goals (CSV)</button><button class="btn sm" data-act="exp-debts">Debts (CSV)</button><button class="btn sm" data-act="exp-cover">Insurance (CSV)</button></div>
-    <div class="acts"><label class="btn sm" for="stmt" style="cursor:pointer">Import statement (CSV)</label><button class="btn sm" data-act="imp-rules">Category rules</button><label class="btn sm" for="imp" style="cursor:pointer">Restore from backup</label><input id="imp" type="file" accept=".json,application/json" hidden></div></section>
-  <section class="card"><div class="lbl">Shortcuts</div>
-    ${kv([['Add a transaction', '<kbd>N</kbd>'], ['Switch section', '<kbd>1</kbd>–<kbd>9</kbd>'], ['Search activity', '<kbd>/</kbd>'], ['Close a sheet', '<kbd>Esc</kbd>']])}
-</section>
-  <section class="card danger"><div class="lbl">Danger zone</div><div class="sub" style="margin-top:6px">Deletes every entry, loan, card, policy and goal${dbc ? ', including your synced copy' : ''}. Export a backup first.</div><div class="acts"><button class="btn sm dng" data-act="wipe">Delete all my data</button></div></section>
+  <section class="card desk"><div class="lbl">Shortcuts</div>
+    ${kv([['Add a transaction', '<kbd>N</kbd>'], ['Switch section', '<kbd>1</kbd>–<kbd>9</kbd>'], ['Search activity', '<kbd>/</kbd>'], ['Close a sheet', '<kbd>Esc</kbd>']])}</section>
+  <section class="card danger"><div class="lbl">Danger zone</div><div class="sub" style="margin-top:.375rem">Deletes every entry, loan, card, policy and goal${synced ? ', including your synced copy' : ''}. Export a backup first.</div><div class="acts"><button class="btn sm dng" data-act="wipe">Delete all my data</button></div></section>
   </div>`;
 };
 
@@ -739,17 +852,18 @@ VIEWS.insights = () => {
 };
 
 /* ---------- statement import (bank / UPI / card CSV) ---------- */
-const DEFAULT_RULES = `# keywords, separated by commas -> category name. First match wins.
-swiggy, zomato, eatsure, dominos, mcdonald, kfc, starbucks, cafe -> Eating out
-blinkit, zepto, bigbasket, instamart, dmart, jiomart, grocer -> Groceries & food
-uber, ola, rapido, redbus, irctc, metro, fastag, petrol, fuel, indigo -> Transport
-netflix, spotify, hotstar, prime video, youtube, apple.com, google play, jiocinema -> Subscriptions
-amazon, flipkart, myntra, ajio, nykaa, meesho -> Shopping
-jio, airtel, vodafone, bsnl, act fibernet, bescom, electricity, broadband, recharge -> Utilities & internet
-apollo, pharmeasy, 1mg, medplus, hospital, clinic, pharmacy -> Health
-rent, nobroker -> Rent / PG
+const DEFAULT_RULES = `# keywords, separated by commas -> category name. First match wins, top to bottom.
+blinkit, zepto, bigbasket, instamart, dmart, jiomart, nature's basket, milkbasket, country delight, licious, grocer -> Groceries & food
+udemy, coursera, datacamp, databricks, snowflake, github, openai, anthropic, claude.ai, chatgpt, jetbrains, leetcode, linkedin, oreilly, pluralsight, amazon web services, aws, google cloud, digitalocean, mongodb, vercel, render.com, namecheap, godaddy -> Learning & tools
+swiggy, zomato, eatsure, dominos, mcdonald, kfc, starbucks, third wave, blue tokai, chaayos, truffles, meghana, biryani, pizza, burger, restaurant, bakery, cafe -> Eating out
+namma metro, bmtc, bmrcl, namma yatri, blusmart, uber, ola, rapido, redbus, irctc, fastag, petrol, fuel, indigo, metro -> Transport
+netflix, spotify, hotstar, prime video, amazon prime, youtube, apple.com, google play, jiocinema -> Subscriptions
+amazon, flipkart, myntra, ajio, nykaa, meesho, decathlon -> Shopping
+jio, airtel, vodafone, bsnl, act fibernet, bescom, bwssb, electricity, broadband, recharge, indane -> Utilities & internet
+apollo, pharmeasy, 1mg, medplus, cult.fit, cultfit, hospital, clinic, pharmacy -> Health
+rent, nobroker, nestaway -> Rent / PG
 emi, loan -> Loan EMIs
-bookmyshow, pvr, inox, movie -> Outings`;
+bookmyshow, district, pvr, inox, movie, cubbon, nandi -> Outings`;
 let IMP = null;
 const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 function parseCSV(text) {
@@ -896,12 +1010,15 @@ function toast(msg) {
 }
 function sheet(html) {
   const ov = $('#ov');
+  html = '<div class="grab"></div>' + html.replace(/^<div class="grab"><\/div>/, '');
   if (HIST && ov.hidden && !SHEET_H) { try { history.pushState({k: 'sheet'}, ''); SHEET_H = true; } catch (e) {} }
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; ov.hidden = false;
   const f = ov.querySelector('input:not([type=hidden]),select,textarea'); if (f) f.focus();
 }
 function closeSheet() {
   const ov = $('#ov'); ov.hidden = true; ov.innerHTML = ''; FORM = null; CONFIRM = null;
+  if (typeof dropLink === 'function') dropLink();
+  if (typeof srvSoon === 'function') srvSoon();
   if (SHEET_H) { SHEET_H = false; BACKING = true; try { history.back(); } catch (e) { BACKING = false; } }
 }
 function confirmSheet(msg, label, fn) {
@@ -913,7 +1030,9 @@ function showText(title, text) {
 }
 function fieldHtml(f, v) {
   const val = v[f.k], id = 'f-' + f.k;
-  if (f.t === 'amount') return `<div class="amtbox"><span>₹</span><input id="${id}" data-k="${f.k}" inputmode="decimal" autocomplete="off" placeholder="0" value="${val ? esc(val) : ''}"></div>`;
+  if (f.t === 'amount') return `<div class="amtbox"><span>₹</span><input id="${id}" data-k="${f.k}" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="${val ? esc(val) : ''}"><button type="button" class="plus" data-act="plus" aria-label="Add another amount">+</button></div><div class="hint" id="amt-sum" style="min-height:1.1rem"></div>`;
+  if (f.t === 'head') return `<div class="lbl" style="margin:1rem 0 .125rem">${esc(f.label)}</div>`;
+  if (f.t === 'check') return `<label class="check"><input type="checkbox" id="${id}" data-k="${f.k}"${val ? ' checked' : ''}><span>${esc(f.label)}</span></label>`;
   if (f.t === 'seg') return `<div class="f"><div class="seg">${f.opts.map(([k, l]) => `<button type="button" class="${val === k ? 'on' : ''}" data-seg="${f.k}" data-val="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
   if (f.t === 'chips') return `<div class="f"><label>${esc(f.label)}</label><div class="chips">${f.opts.map(([k, l]) => `<button type="button" class="chip${val === k ? ' on' : ''}" data-seg="${f.k}" data-val="${esc(k)}">${esc(l)}</button>`).join('')}</div></div>`;
   let inner;
@@ -921,23 +1040,25 @@ function fieldHtml(f, v) {
   else if (f.t === 'select') inner = `<select id="${id}" class="in" data-k="${f.k}">${f.opts.map(o => `<option${o === val ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   else {
     const shown = f.t === 'pct' && val !== '' && val != null ? String(+(val * 100).toFixed(2)) : (val ?? '');
-    inner = `<input id="${id}" class="in" data-k="${f.k}" type="${f.t === 'date' ? 'date' : 'text'}"${f.t === 'num' || f.t === 'pct' ? ' inputmode="decimal"' : ''} placeholder="${esc(f.ph || '')}" value="${esc(shown)}" autocomplete="off">`;
+    inner = `<input id="${id}" class="in" data-k="${f.k}" type="${f.t === 'date' ? 'date' : f.t === 'pass' ? 'password' : 'text'}"${f.t === 'num' || f.t === 'pct' ? ' inputmode="decimal"' : ''} placeholder="${esc(f.ph || '')}" value="${esc(shown)}" autocomplete="${esc(f.auto || 'off')}"${f.t === 'pass' || f.auto === 'username' ? ' autocapitalize="none" spellcheck="false"' : ''}>`;
   }
-  return `<div class="f"><label for="${id}">${esc(f.label)}</label>${inner}</div>`;
+  return `<div class="f"><label for="${id}">${esc(f.label)}</label>${inner}${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ''}</div>`;
 }
 function drawForm() {
   const c = FORM;
   sheet(`<div class="hd"><h2 class="h2">${esc(c.title)}</h2><button class="ico" data-act="close" aria-label="Close">✕</button></div>` +
     c.fields.filter(f => !f.show || f.show(c.v)).map(f => fieldHtml(f, c.v)).join('') +
-    `<div class="acts">${c.onDelete ? '<button class="btn dng" data-act="fdel">Delete</button>' : ''}<span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="fsave">${esc(c.saveLabel || 'Save')}</button></div>`);
+    (c.msg ? `<p class="hint err" role="alert">${esc(c.msg)}</p>` : '') + (c.foot || '') +
+    `<div class="acts">${c.onDelete ? '<button class="btn dng" data-act="fdel">Delete</button>' : ''}<span class="grow"></span><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="fsave"${c.busy ? ' disabled' : ''}>${esc(c.busy ? 'Working…' : c.saveLabel || 'Save')}</button></div>`);
 }
 function openForm(cfg) { FORM = cfg; drawForm(); }
 function readForm() {
   const out = {...FORM.v};
   FORM.fields.forEach(f => {
     const el = $('#f-' + f.k); if (!el) return;
+    if (f.t === 'check') { out[f.k] = el.checked; return; }
     const x = el.value;
-    out[f.k] = f.t === 'amount' ? sumExpr(x) : f.t === 'num' ? num(x) : f.t === 'pct' ? num(x) / 100 : f.t === 'date' || f.t === 'area' ? x : x.trim();
+    out[f.k] = f.t === 'amount' ? sumExpr(x) : f.t === 'num' ? num(x) : f.t === 'pct' ? num(x) / 100 : f.t === 'date' || f.t === 'area' || f.t === 'pass' ? x : x.trim();
   });
   return out;
 }
@@ -947,12 +1068,13 @@ function formSave() {
   closeSheet();
 }
 function openEntity(title, key, fields, defaults, id, extra) {
-  const ex = id ? S[key].find(x => x.id === id) : null;
+  let ex = id ? S[key].find(x => x.id === id) : null;
   openForm({
     title: (ex ? 'Edit ' : 'Add ') + title, fields, v: ex ? {...ex} : {...defaults},
     onSave: v => {
       if (fields.some(f => f.req && !String(v[f.k] || '').trim())) { toast('Add a name first'); return false; }
-      if (ex) Object.assign(ex, v); else S[key].push({...v, id: uid8()});
+      const cur = id ? S[key].find(x => x.id === id) || ex : null;
+      if (cur && S[key].includes(cur)) Object.assign(cur, v); else S[key].push({...v, id: id || uid8()});
       commit(true);
     },
     onDelete: ex && !(extra && extra.noDelete && extra.noDelete(ex)) ? () => { S[key] = S[key].filter(x => x !== ex); commit(true); } : null
@@ -969,7 +1091,7 @@ function openTx(p) {
   if (!catById(LAST.cat)) LAST.cat = (S.cats[0] || {}).id;
   const v = ex
     ? {kind: ex.kind, amt: Math.abs(ex.amt), cat: ex.cat || LAST.cat, goal: ex.goal || (S.goals[0] || {}).id, dir: ex.amt < 0 ? 'out' : 'in', note: ex.note || '', d: ex.d, mode: ex.mode || LAST.mode}
-    : {kind: p.kind || 'exp', amt: '', cat: LAST.cat, goal: p.goal || (S.goals[0] || {}).id, dir: p.dir || 'in', note: '', d: today(), mode: LAST.mode};
+    : {kind: p.kind || 'exp', amt: '', cat: p.cat && catById(p.cat) ? p.cat : LAST.cat, goal: p.goal || (S.goals[0] || {}).id, dir: p.dir || 'in', note: '', d: today(), mode: LAST.mode};
   openForm({
     title: ex ? 'Edit entry' : 'Add', v, saveLabel: ex ? 'Save' : 'Add',
     fields: [
@@ -1024,7 +1146,7 @@ function importFile(file) {
       if (!o || o.app !== 'kharcha' || !Array.isArray(o.tx) || !Array.isArray(o.goals)) throw 0;
       confirmSheet(`Replace everything with this backup (${o.tx.length} entries, ${o.goals.length} goals)? Your current data will be overwritten.`, 'Restore backup', () => {
         const months = new Set([...S.tx, ...o.tx].map(x => mk(x.d)));
-        delete o.app; delete o.exported; S = normalize(o); S.sample = false;
+        delete o.app; delete o.exported; o.del = S.del; S = normalize(o); S.sample = false;
         commit(true, [...months]); toast('Backup restored');
       });
     } catch (e) { toast("That file isn't a Kharcha backup"); }
@@ -1114,6 +1236,423 @@ function openReport() {
 }
 const REPORT_ACT = {report: openReport};
 
+/* ---------- accounts and sync (standalone app and APK only; the Claude artifact keeps using its own db) ---------- */
+const CFG = window.__cfg || {};
+const SRVKEY = 'kharcha:srv';
+let SRV = null;
+try { SRV = JSON.parse(localStorage.getItem(SRVKEY) || 'null'); } catch (e) {}
+const saveSrv = () => { try { if (SRV) localStorage.setItem(SRVKEY, JSON.stringify(SRV)); else localStorage.removeItem(SRVKEY); } catch (e) {} };
+const srvActive = () => !!(window.__standalone && SRV && SRV.token);
+const srvUser = () => (SRV && SRV.user) || '';
+const MONTH_KEY = /^tx_\d{4}-\d{2}$/, SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+/* Every entry carries `u`, the time it last changed, and a deletion leaves a small tombstone. Two devices that edited
+   different things merge cleanly; if both touched the same entry, the later edit wins. */
+const FP = new Map();
+const fpOf = t => { const {u, ...r} = t; return JSON.stringify(r); };
+function seedFP() { FP.clear(); for (const t of S.tx) FP.set(t.id, [fpOf(t), mk(t.d)]); }
+function trackTx() {
+  const now = Date.now(), months = new Set(), seen = new Set();
+  if (!S.del) S.del = {};
+  for (const t of S.tx) {
+    seen.add(t.id);
+    const f = fpOf(t), p = FP.get(t.id);
+    if (!p || p[0] !== f) { t.u = now; if (p) months.add(p[1]); months.add(mk(t.d)); FP.set(t.id, [f, mk(t.d)]); }
+  }
+  for (const [id, p] of FP) if (!seen.has(id)) { FP.delete(id); S.del[id] = {t: now, m: p[1]}; months.add(p[1]); }
+  const old = now - 180 * 864e5;
+  for (const id in S.del) if (S.del[id].t < old) delete S.del[id];
+  return months;
+}
+const shardOf = mo => ({
+  tx: S.tx.filter(x => mk(x.d) === mo),
+  del: Object.entries(S.del).filter(([, v]) => v.m === mo).map(([id, v]) => ({id, t: v.t}))
+});
+const hasLocalData = () => !S.sample && !!(S.tx.length || S.loans.length || S.cards.length || S.pols.length || S.assets.length);
+
+/* ---- HTTP ---- */
+function normApi(u) {
+  u = String(u || '').trim().replace(/\/+$/, '');
+  if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u;
+}
+async function api(method, path, body, opt = {}) {
+  const base = opt.base || (SRV && SRV.api) || normApi(CFG.api);
+  if (!base) return {ok: false, status: 0, j: null, net: true, noServer: true};
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), opt.timeout || 40000);
+  try {
+    const h = {};
+    if (body !== undefined) h['Content-Type'] = 'application/json';
+    if (!opt.anon && SRV && SRV.token) h.Authorization = 'Bearer ' + SRV.token;
+    const res = await fetch(base + path, {method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal});
+    const text = await res.text();
+    let j = null; try { j = JSON.parse(text); } catch (e) {}
+    if (res.status === 401 && j && j.error === 'unauthorized' && !opt.anon && SRV && SRV.token) {   // a wrong password is also a 401, but it is not an ended session
+      SRV.token = null; SRV.expired = true; saveSrv(); setSync('local'); toast('Signed out. Sign in again to keep syncing.'); if (UI.tab === 'prefs') render();
+    }
+    return {ok: res.ok, status: res.status, j, text};
+  } catch (e) { return {ok: false, status: 0, j: null, net: true}; }
+  finally { clearTimeout(to); }
+}
+const failOf = r => ({auth: r.status === 401 && !!r.j && r.j.error === 'unauthorized', net: !!r.net, status: r.status, code: r.j && r.j.error});
+
+/* ---- sync cycle ---- */
+let syncing = false, again = false, againPull = false, LINKING = false;
+async function srvSync({pull = true, manual = false} = {}) {
+  if (!srvActive() || LINKING) return;
+  if (syncing) { again = true; againPull = againPull || pull; return; }
+  if (!$('#ov').hidden && !manual) return;
+  syncing = true;
+  try {
+    setSync(dirty.size ? 'saving' : 'wait');
+    if (pull) await srvPull();
+    await srvPush();
+    SRV.last = Date.now(); saveSrv();
+    setSync('synced');
+    if (manual) toast('Synced');
+  } catch (e) {
+    setSync(e && e.auth ? 'local' : e && e.net ? 'offline' : 'error');
+    if (manual && !(e && e.auth)) toast(e && e.net ? "Can't reach the server right now" : "Couldn't sync. Try again in a moment");
+  } finally {
+    syncing = false;
+    if (again && srvActive()) { const p = againPull; again = false; againPull = false; setTimeout(() => srvSync({pull: p}), 60); }
+    if (UI.tab === 'prefs' && !$('#main').contains(document.activeElement)) render();
+  }
+}
+const srvSoon = () => { if (srvActive()) setTimeout(() => srvSync({pull: true}), 120); };
+
+async function fetchPages(since) {
+  const docs = []; let rev = since, more = true;
+  while (more) {
+    const r = await api('GET', '/api/sync?since=' + rev);
+    if (!r.ok) throw failOf(r);
+    docs.push(...r.j.docs); rev = r.j.rev; more = r.j.more;
+  }
+  return {docs, rev};
+}
+async function srvPull() {
+  const {docs, rev} = await fetchPages(SRV.rev || 0);
+  let changed = false;
+  for (const d of docs) if (applyDoc(d)) changed = true;
+  SRV.rev = rev; saveSrv(); saveDirty();
+  if (changed) { seedFP(); cacheLocal(); render(); }
+}
+function applyDoc(d) {
+  const k = d.k;
+  if (SRV.revs[k] === d.rev) return false;
+  SRV.revs[k] = d.rev;
+  if (k === 'meta') {
+    if (d.del || !d.data) return false;
+    if (dirty.has('meta') && (S.mu || 0) >= (d.data.mu || 0)) return false;   // our edit is newer; it goes up on the next push
+    dirty.delete('meta');
+    S = normalize({...clone(d.data), tx: S.tx, del: S.del}); S.sample = false;
+    return true;
+  }
+  if (!MONTH_KEY.test(k)) return false;
+  const mo = k.slice(3);
+  if (d.del || !d.data) {   // month emptied by an import or reset on the server
+    if (dirty.has(k)) return false;
+    const n = S.tx.length; S.tx = S.tx.filter(x => mk(x.d) !== mo); return S.tx.length !== n;
+  }
+  return mergeShard(mo, d.data);
+}
+function mergeShard(mo, data) {
+  let changed = false;
+  const byId = new Map(S.tx.map(x => [x.id, x]));
+  for (const t of data.del || []) {
+    if (!SAFE_ID.test(t.id) || t.id === '__proto__') continue;
+    const cur = S.del[t.id];
+    if (!cur || cur.t < t.t) { S.del[t.id] = {t: t.t, m: mo}; changed = true; }
+  }
+  for (const r of data.tx || []) {
+    if (!SAFE_ID.test(String(r.id)) || r.id === '__proto__') continue;
+    const dl = S.del[r.id];
+    if (dl && dl.t >= (r.u || 0)) continue;
+    const x = byId.get(r.id);
+    if (!x) { S.tx.push(r); byId.set(r.id, r); changed = true; }
+    else if ((r.u || 0) > (x.u || 0)) { S.tx[S.tx.indexOf(x)] = r; byId.set(r.id, r); changed = true; }
+  }
+  const n = S.tx.length;
+  S.tx = S.tx.filter(x => { const dl = S.del[x.id]; return !(dl && dl.t >= (x.u || 0)); });
+  if (S.tx.length !== n) changed = true;
+  if (changed) S.tx.sort((a, b) => b.d.localeCompare(a.d) || b.id.localeCompare(a.id));
+  return changed;
+}
+async function srvPush() {
+  const tries = {};
+  for (let guard = 0; dirty.size && guard < 60; guard++) {
+    const k = [...dirty][0];
+    dirty.delete(k);
+    let data;
+    if (k === 'meta') data = metaOf();
+    else {
+      data = shardOf(k.slice(3));
+      if (!data.tx.length && !data.del.length && SRV.revs[k] === undefined) { saveDirty(); continue; }
+    }
+    const r = await api('PUT', '/api/docs/' + k, {data, base: SRV.revs[k] || 0});
+    if (r.ok) { SRV.revs[k] = r.j.rev; saveSrv(); saveDirty(); continue; }
+    dirty.add(k); saveDirty();
+    if (r.status === 409 && r.j && r.j.doc && (tries[k] = (tries[k] || 0) + 1) <= 5) {
+      if (applyDoc(r.j.doc)) { seedFP(); cacheLocal(); render(); }
+      SRV.revs[k] = r.j.doc.rev;
+      continue;
+    }
+    throw failOf(r);
+  }
+  if (dirty.size) throw {status: 409};
+}
+async function srvFlush() { return srvSync({pull: false}); }
+
+/* ---- first sign-in: decide what happens when this device and the account both have data ---- */
+let LINK = null;
+const LINKED = 'kharcha:linked';
+const linkedUser = () => { try { return localStorage.getItem(LINKED) || ''; } catch (e) { return ''; } };
+const markLinked = u => { try { if (u) localStorage.setItem(LINKED, u); else localStorage.removeItem(LINKED); } catch (e) {} };
+const countTx = docs => docs.reduce((a, d) => a + (d.k.startsWith('tx_') && d.data ? (d.data.tx || []).length : 0), 0);
+async function srvLink(isNew) {
+  setSync('wait');
+  try {
+    const all = await fetchPages(0);
+    const has = all.docs.some(d => !d.del && d.data);
+    dirty.clear(); saveDirty();
+    if (!has) {
+      if (S.sample) S = freshState(S);
+      all.docs.forEach(d => { SRV.revs[d.k] = d.rev; });
+      SRV.rev = all.rev; saveSrv();
+      LINKING = false; linkLocal(all, false);
+      return;
+    }
+    if (!hasLocalData()) { LINKING = false; linkRemote(all); return; }
+    if (linkedUser() === SRV.user) { LINKING = false; linkMerge(all); return; }   // same account this device synced with before
+    LINK = all;
+    const mine = S.tx.length, theirs = countTx(all.docs);
+    sheet(`<div class="grab"></div><div class="hd"><h2 class="h2">Your account already has data</h2></div>
+      <p class="ink2">This device has ${mine} entr${mine === 1 ? 'y' : 'ies'}. Your account has ${theirs}. Pick what happens now. Nothing is deleted until you choose.</p>
+      <button class="btn pri block" data-act="lk-remote">Use my account's data</button><div class="hint" style="margin:.25rem 0 1rem">Replaces what is on this device.</div>
+      <button class="btn block" data-act="lk-merge">Merge both</button><div class="hint" style="margin:.25rem 0 1rem">Keeps every entry from both. Settings come from your account.</div>
+      <button class="btn dng block" data-act="lk-local">Replace my account with this device</button><div class="hint" style="margin:.25rem 0 0">Overwrites what the account holds.</div>`);
+  } catch (e) {
+    setSync(e && e.net ? 'offline' : 'error');
+    toast(e && e.net ? "Signed in, but can't reach the server to load your data. It will retry." : 'Signed in, but loading your data failed.');
+    srvSignOut(true);
+  }
+}
+function linkRemote(all) {
+  const meta = all.docs.find(d => d.k === 'meta' && !d.del && d.data);
+  const next = normalize({...(meta ? clone(meta.data) : metaOf()), tx: [], del: {}});
+  next.sample = false; S = next;
+  all.docs.forEach(d => { SRV.revs[d.k] = d.rev; if (MONTH_KEY.test(d.k) && !d.del && d.data) mergeShard(d.k.slice(3), d.data); });
+  SRV.rev = all.rev; saveSrv(); seedFP(); cacheLocal(); saveDirty(); markLinked(SRV.user);
+  setSync('synced'); render(); toast('Loaded your account data');
+}
+function linkMerge(all) {
+  all.docs.forEach(d => applyDoc(d));
+  SRV.rev = all.rev; saveSrv();
+  dirty.clear(); [...new Set(S.tx.map(x => mk(x.d)))].forEach(m => dirty.add('tx_' + m));
+  seedFP(); cacheLocal(); saveDirty(); markLinked(SRV.user); render(); srvSoon(); toast('Merged. Uploading your entries…');
+}
+function linkLocal(all, overwrite) {
+  const now = Date.now(), ids = new Set(S.tx.map(x => x.id));
+  all.docs.forEach(d => {
+    SRV.revs[d.k] = d.rev; SRV.rev = all.rev;
+    if (overwrite && MONTH_KEY.test(d.k) && !d.del && d.data) {
+      const mo = d.k.slice(3);
+      for (const t of d.data.tx || []) if (!ids.has(t.id)) S.del[t.id] = {t: now, m: mo};
+      dirty.add(d.k);
+    }
+  });
+  saveSrv();
+  [...new Set(S.tx.map(x => mk(x.d)))].forEach(m => dirty.add('tx_' + m));
+  dirty.add('meta'); S.mu = now;
+  seedFP(); cacheLocal(); saveDirty(); markLinked(SRV.user); render(); setSync('saving'); srvSoon();
+}
+const LINK_ACT = {
+  'lk-remote': () => { const a = LINK; LINK = null; LINKING = false; closeSheet(); linkRemote(a); },
+  'lk-merge': () => { const a = LINK; LINK = null; LINKING = false; closeSheet(); linkMerge(a); },
+  'lk-local': () => { const a = LINK; LINK = null; LINKING = false; closeSheet(); linkLocal(a, true); toast('Account now matches this device'); }
+};
+function dropLink() { if (LINK) { LINK = null; srvSignOut(true); } }
+
+/* ---- sign in, sign out, password ---- */
+const AUTH_MSG = {
+  bad_credentials: 'Wrong username or password.', username_taken: 'That username is taken.', signup_closed: 'Sign-ups are closed on this server.',
+  too_many_requests: 'Too many tries. Wait a few minutes.', bad_username: 'Username: 3 to 32 letters, numbers, dot, dash or underscore.', bad_password: 'Use at least 8 characters.'
+};
+const authError = r => r.noServer ? 'Add your server address.' : r.net ? "Can't reach the server. Check the address and your connection." :
+  r.status === 429 && r.j && r.j.error === 'locked' ? 'Too many wrong tries. Try again in ' + Math.max(1, Math.ceil((r.j.retryAfter || 900) / 60)) + ' minutes.' :
+  AUTH_MSG[r.j && r.j.error] || (r.j && r.j.message) || 'Something went wrong (' + r.status + ').';
+function asyncSave(fn) {
+  return v => {
+    const f = FORM; f.v = v; f.busy = true; f.msg = ''; drawForm();
+    const slow = setTimeout(() => { if (FORM === f && f.busy) { f.msg = 'Still working. A server that was asleep can take up to a minute to wake.'; drawForm(); } }, 8000);
+    fn(v).finally(() => clearTimeout(slow)).then(res => {
+      if (FORM !== f) return;
+      if (typeof res === 'string' && res) { f.busy = false; f.msg = res; drawForm(); }
+      else { closeSheet(); if (typeof res === 'function') setTimeout(res, 150); }
+    }).catch(() => { if (FORM !== f) return; f.busy = false; f.msg = 'Something went wrong. Try again.'; drawForm(); });
+    return false;
+  };
+}
+function openAuth(mode) {
+  const server = (SRV && SRV.api) || normApi(CFG.api);
+  openForm({
+    title: 'Your account', saveLabel: mode === 'register' ? 'Create account' : 'Sign in', v: {mode, user: srvUser(), pass: '', pass2: '', server},
+    fields: [
+      {k: 'mode', t: 'seg', opts: [['login', 'Sign in'], ['register', 'Create account']]},
+      {k: 'user', t: 'text', label: 'Username', ph: 'e.g. uttam', auto: 'username'},
+      {k: 'pass', t: 'pass', label: 'Password', auto: 'current-password'},
+      {k: 'pass2', t: 'pass', label: 'Repeat password', auto: 'new-password', show: x => x.mode === 'register'},
+      {k: 'server', t: 'text', label: 'Server address', ph: 'https://your-api.example.com', show: () => !CFG.api, auto: 'off'}
+    ],
+    foot: '<p class="hint">Your data is stored in your own MongoDB database, behind this server. Only you can sign in to it.</p>',
+    onSave: asyncSave(async v => {
+      const base = normApi(v.server || CFG.api), username = v.user.trim().toLowerCase();
+      if (!base) return 'Add your server address.';
+      if (/^http:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base)) return 'The server address must start with https://';
+      if (!/^[a-z0-9][a-z0-9._-]{2,31}$/.test(username)) return AUTH_MSG.bad_username;
+      if (v.pass.length < 8) return AUTH_MSG.bad_password;
+      if (v.mode === 'register' && v.pass !== v.pass2) return "The passwords don't match.";
+      const r = await api('POST', '/api/auth/' + (v.mode === 'register' ? 'register' : 'login'), {username, password: v.pass}, {base, anon: true, timeout: 75000});
+      if (!r.ok) return authError(r);
+      SRV = {api: base, token: r.j.token, user: r.j.user.username, rev: 0, revs: {}, last: 0};
+      LINKING = true; saveSrv(); setSync('wait'); render();
+      return () => srvLink(v.mode === 'register');
+    })
+  });
+}
+function srvSignOut(silent) {
+  LINKING = false; SRV = null; saveSrv(); dirty.clear(); saveDirty(); setSync('local');
+  if (!silent) toast('Signed out. Your data stays on this device.');
+  render();
+}
+async function exportServer(ndjson) {
+  const r = await api('GET', '/api/export' + (ndjson ? '?format=ndjson' : ''));
+  if (!r.ok) return toast(r.net ? "Can't reach the server" : 'Export failed');
+  const day = today();
+  if (ndjson) saveFile(`kharcha-${day}.ndjson`, r.text);
+  else saveFile(`kharcha-server-backup-${day}.json`, JSON.stringify(r.j, null, 2));
+}
+const ACCT_ACT = {
+  signin: () => openAuth('login'),
+  signup: () => openAuth('register'),
+  syncnow: () => { if (srvActive()) srvSync({pull: true, manual: true}); else if (SRV && SRV.expired) openAuth('login'); else if (window.__standalone) openAuth('login'); else toast(dbc ? 'Saved to your Claude account' : 'Saved on this device'); },
+  signout: () => confirmSheet('Sign out of ' + srvUser() + '? Everything stays on this device. Sign in later to sync again.', 'Sign out', async () => {
+    if (dirty.size) await srvPush().catch(() => {});
+    srvSignOut();
+  }),
+  signoutall: () => confirmSheet('Sign out every phone and browser that uses this account, including this one?', 'Sign out everywhere', async () => {
+    const r = await api('POST', '/api/auth/logout-all', {});
+    if (!r.ok) return toast(r.net ? "Can't reach the server" : 'That did not work');
+    SRV.token = r.j.token; saveSrv(); toast('Other devices are signed out');
+  }),
+  chpass: () => openForm({
+    title: 'Change password', saveLabel: 'Change', v: {cur: '', next: '', next2: ''},
+    fields: [{k: 'cur', t: 'pass', label: 'Current password', auto: 'current-password'}, {k: 'next', t: 'pass', label: 'New password', auto: 'new-password'}, {k: 'next2', t: 'pass', label: 'Repeat new password', auto: 'new-password'}],
+    onSave: asyncSave(async v => {
+      if (v.next.length < 8) return AUTH_MSG.bad_password;
+      if (v.next !== v.next2) return "The new passwords don't match.";
+      const r = await api('POST', '/api/auth/password', {current: v.cur, next: v.next});
+      if (!r.ok) return authError(r);
+      SRV.token = r.j.token; saveSrv();
+      return () => toast('Password changed. Other devices are signed out.');
+    })
+  }),
+  delacct: () => openForm({
+    title: 'Delete account', saveLabel: 'Delete account', v: {pass: ''},
+    fields: [{k: 'pass', t: 'pass', label: 'Your password', auto: 'current-password'}],
+    foot: '<p class="hint">This removes your account and everything stored on the server. The copy on this device stays.</p>',
+    onSave: asyncSave(async v => {
+      const r = await api('DELETE', '/api/account', {password: v.pass});
+      if (!r.ok) return authError(r);
+      return () => { markLinked(''); srvSignOut(true); toast('Account deleted. Your data is still on this device.'); };
+    })
+  }),
+  'srv-json': () => exportServer(false),
+  'srv-nd': () => exportServer(true),
+  ...LINK_ACT
+};
+
+/* ---- the account card in Settings ---- */
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+function accountCard() {
+  if (!window.__standalone) {
+    return `<section class="card"><div class="lbl">Your data</div><div class="sub" style="margin-top:.375rem">${dbc ? 'Saved to your private space in Claude and synced across your devices. Only you can read it.' : 'Saved on this device only. Export a backup now and then.'}</div></section>`;
+  }
+  if (srvActive()) {
+    const n = dirty.size;
+    return `<section class="card"><div class="sec" style="margin:0"><span class="lbl">Account and sync</span><button class="btn sm" data-act="syncnow">Sync now</button></div>
+      ${kv([['Signed in as', esc(srvUser())], ['Server', esc((SRV.api || '').replace(/^https?:\/\//, ''))], ['Last synced', SRV.last ? ago(SRV.last) : 'not yet'], ['Waiting to upload', n ? n + (n === 1 ? ' item' : ' items') : 'nothing']])}
+      <div class="acts"><button class="btn sm" data-act="srv-json">Download backup (JSON)</button><button class="btn sm" data-act="srv-nd">Export for analytics (NDJSON)</button></div>
+      <div class="acts"><button class="btn sm" data-act="chpass">Change password</button><button class="btn sm" data-act="signoutall">Sign out everywhere</button><button class="btn sm" data-act="signout">Sign out</button></div>
+      <div class="acts"><button class="btn sm dng" data-act="delacct">Delete account</button></div></section>`;
+  }
+  return `<section class="card"><div class="lbl">Account and sync</div>
+    <div class="sub" style="margin-top:.375rem">${SRV && SRV.expired ? 'Your session ended. Sign in again to keep syncing.' : 'Your data is only on this device right now. Sign in to keep it in your own database and use Kharcha on another phone or browser.'}</div>
+    <div class="acts"><button class="btn pri" data-act="signin">Sign in</button><button class="btn" data-act="signup">Create account</button></div></section>`;
+}
+
+/* ---- text size, keyboard and the other device-level settings ---- */
+const FZ_KEY = 'kharcha:fz', FZ = [['0.92', 'Small'], ['1', 'Default'], ['1.12', 'Large'], ['1.25', 'Largest']];
+const getFz = () => { try { return localStorage.getItem(FZ_KEY) || '1'; } catch (e) { return '1'; } };
+function setFz(v) { document.documentElement.style.setProperty('--fz', v); document.documentElement.dataset.fz = parseFloat(v) >= 1.12 ? 'big' : ''; try { localStorage.setItem(FZ_KEY, v); } catch (e) {} }
+function deviceCard() {
+  const cur = getFz();
+  return `<section class="card"><div class="lbl">Text size</div><div class="chips" style="margin-top:.625rem">${FZ.map(([v, l]) => `<button class="chip${cur === v ? ' on' : ''}" data-act="fz" data-v="${v}">${l}</button>`).join('')}</div><div class="hint">Applies on this device only.</div></section>`;
+}
+ACCT_ACT.fz = el => { setFz(el.dataset.v); render(); };
+function initDevice() {
+  setFz(getFz());
+  if (window.visualViewport) {
+    const vv = visualViewport, upd = () => document.documentElement.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+    vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+  }
+  document.addEventListener('focusin', e => { const t = e.target; if (t.closest && t.closest('.sheet') && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) setTimeout(() => { try { t.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (x) {} }, 280); });
+}
+function initSync() {
+  if (!window.__standalone) return;
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') srvSoon(); });
+  window.addEventListener('online', srvSoon);
+  window.addEventListener('offline', () => { if (srvActive()) setSync('offline'); });
+  setInterval(() => { if (document.visibilityState === 'visible') srvSoon(); }, 60000);
+  if (srvActive()) { setSync(dirty.size ? 'saving' : 'wait'); srvSoon(); }
+}
+
+/* ---------- first-run setup: your numbers, turned into a budget ---------- */
+const SETUP_GOALS = [['g-ef', 'Emergency fund'], ['g-trip', 'Travel'], ['g-ins', 'Insurance premiums'], ['g-home', 'Home down payment'], ['g-sip', 'Investments (SIP)']];
+function openSetup(first) {
+  const rent = (S.cats.find(c => c.id === 'rent') || {}).limit || 0, trip = (S.goals.find(g => g.id === 'g-trip') || {}).target || 0;
+  const v = {name: S.me.name || '', gross: S.me.gross || 0, takeHome: S.me.takeHome || 0, salaryDay: S.me.salaryDay || 1, rent, trip};
+  SETUP_GOALS.forEach(([id]) => { v['g_' + id] = S.goals.some(g => g.id === id) || S.sample; });
+  openForm({
+    title: first ? 'Set up Kharcha' : 'Start with my numbers', saveLabel: 'Build my budget', v,
+    fields: [
+      T('name', 'Your name'),
+      N('gross', 'Gross salary a year (₹)'),
+      {...N('takeHome', 'Take-home a month (₹)'), hint: 'The amount that reaches your bank account.'},
+      N('salaryDay', 'Salary credited on day'),
+      N('rent', 'Rent or PG a month (₹)'),
+      N('trip', 'Travel budget for the year (₹)'),
+      {k: 'goalsHd', t: 'head', label: 'Goals to track'},
+      ...SETUP_GOALS.map(([id, l]) => ({k: 'g_' + id, t: 'check', label: l}))
+    ],
+    foot: `<div class="acts" style="margin-top:.5rem;flex-wrap:wrap"><button class="btn sm" data-act="close">Keep the example data</button>${window.__standalone ? '<button class="btn sm" data-act="setup-acct">I already have an account</button>' : ''}</div>`,
+    onSave: x => {
+      if (!(x.takeHome > 0)) { toast('Add your monthly take-home'); return false; }
+      const f = x.takeHome / 50000, mo = allMonths();
+      S = freshState(S);
+      S.me = {name: x.name, gross: x.gross, takeHome: x.takeHome, salaryDay: Math.min(31, Math.max(1, Math.round(x.salaryDay) || 1))};
+      S.cats.forEach(c => { if (c.id === 'rent') c.limit = x.rent; else if (!c.auto && c.limit) c.limit = Math.max(100, Math.round(c.limit * f / 100) * 100); });
+      S.goals = S.goals.filter(g => x['g_' + g.id]);
+      S.goals.forEach(g => { if (g.monthly) g.monthly = Math.max(100, Math.round(g.monthly * f / 100) * 100); });
+      const tg = S.goals.find(g => g.id === 'g-trip'); if (tg) tg.target = x.trip;
+      S.stmtRules = DEFAULT_RULES; S.sample = false;
+      commit(true, mo); toast('Ready, ' + (x.name || 'welcome')); go('home');
+    }
+  });
+}
+ACCT_ACT.setup = () => openSetup(false);
+ACCT_ACT['setup-acct'] = () => { closeSheet(); setTimeout(() => openAuth('login'), 150); };
+
 /* ---------- actions ---------- */
 const allMonths = () => [...new Set(S.tx.map(x => mk(x.d)))];
 const openCat = (id, type) => openEntity('category', 'cats', [T('name', 'Name', 'e.g. Pets', true), {k: 'type', t: 'seg', opts: [['need', 'Need'], ['want', 'Want']]}, {k: 'fixed', t: 'chips', label: 'Spending pattern', opts: [['0', 'Flexible'], ['1', 'Fixed monthly bill']]}, {...N('limit', 'Monthly limit (₹)'), show: v => !v.auto}], {name: '', type: type || 'want', fixed: '0', limit: 0}, id, {noDelete: c => !!c.auto});
@@ -1124,14 +1663,17 @@ const openPol = id => openEntity('policy', 'pols', [T('name', 'Policy', 'e.g. He
 const openAsset = id => openEntity('asset', 'assets', [T('name', 'Name', 'e.g. Mutual funds', true), N('value', 'Current value (₹)')], {name: '', value: 0}, id);
 const ACT = {
   close: closeSheet, fsave: formSave,
+  back: () => { if (window.__standalone && history.state && history.state.k === 'sub') history.back(); else go('more'); },
+  quick: el => openTx({cat: el.dataset.cat}), quickadd: () => openTx({}),
+  plus: () => { const a = $('#f-amt'); if (!a) return; const v = a.value.trim(); if (v && !/[+]$/.test(v)) a.value = v + '+'; a.focus(); },
   fdel: () => { const f = FORM; closeSheet(); if (f && f.onDelete) f.onDelete(); },
   cfm: () => { const f = CONFIRM; closeSheet(); if (f) f(); },
   copyta: () => { const ta = $('#ta'); ta.select(); try { navigator.clipboard.writeText(ta.value).then(() => toast('Copied'), () => { try { document.execCommand('copy'); toast('Copied'); } catch (e) {} }); } catch (e) { try { document.execCommand('copy'); } catch (_) {} } },
   mprev: () => { UI.month = addM(UI.month, -1); render(); },
   mnext: () => { UI.month = addM(UI.month, 1); render(); },
   fresh: () => confirmSheet('Clear the example entries, loan, card and policy? Your name, salary, budget limits and goals stay.', 'Start fresh', () => { const mo = allMonths(); S = freshState(S); commit(true, mo); toast('Ready for your numbers'); }),
-  wipe: () => confirmSheet('This deletes every entry, loan, card, policy and goal, including your synced copy.', 'Delete everything', () => { const mo = allMonths(); S = freshState(); S.me = {name: '', gross: 0, takeHome: 0}; S.goals = []; commit(true, mo); toast('All data deleted'); }),
-  editme: () => openForm({title: 'About you', fields: [T('name', 'Name'), N('gross', 'Gross salary a year (₹)'), N('takeHome', 'Take-home a month (₹)')], v: {...S.me}, onSave: v => { S.me = {name: v.name, gross: v.gross, takeHome: v.takeHome}; commit(true); }}),
+  wipe: () => confirmSheet('This deletes every entry, loan, card, policy and goal' + (srvActive() || dbc ? ', including your synced copy' : '') + '.', 'Delete everything', () => { const mo = allMonths(); S = freshState(); S.me = {name: '', gross: 0, takeHome: 0, salaryDay: 1}; S.goals = []; commit(true, mo); toast('All data deleted'); }),
+  editme: () => openForm({title: 'About you', fields: [T('name', 'Name'), N('gross', 'Gross salary a year (₹)'), N('takeHome', 'Take-home a month (₹)'), N('salaryDay', 'Salary credited on day')], v: {...S.me}, onSave: v => { S.me = {name: v.name, gross: v.gross, takeHome: v.takeHome, salaryDay: Math.min(31, Math.max(1, Math.round(v.salaryDay) || 1))}; commit(true); }}),
   editrules: () => openForm({title: 'Rules of thumb', fields: [P('needs', 'Needs'), P('wants', 'Wants'), P('save', 'Savings'), P('emi', 'EMIs at most, of take-home'), P('utilWatch', 'Card usage: watch above'), P('utilHigh', 'Card usage: high above'), P('danger', 'Danger zone above, of a limit'), N('efMonths', 'Emergency fund, months of needs')], v: {...S.rules, efMonths: S.efMonths || 6}, onSave: v => { S.rules = {needs: v.needs, wants: v.wants, save: v.save, emi: v.emi, utilWatch: v.utilWatch, utilHigh: v.utilHigh, danger: v.danger || 1.2}; S.efMonths = v.efMonths || 6; commit(true); }}),
   edithome: () => openForm({title: 'Home planner', fields: [N('price', 'Price of the home today (₹)'), P('growth', 'Price growth a year'), D('date', 'Target purchase date'), P('downPct', 'Down payment'), P('costPct', 'Registration and other costs'), P('rate', 'Home loan rate'), N('years', 'Loan tenure (years)')], v: {...S.home}, onSave: v => { S.home = {...S.home, ...v}; commit(true); }}),
   addcat: el => openCat(null, el.dataset.type), addgoal: () => openGoal(), addloan: () => openLoan(), addcard: () => openCard(), addpol: () => openPol(), addasset: () => openAsset(),
@@ -1149,7 +1691,7 @@ const ACT = {
   cardpaid: el => { const c = S.cards.find(x => x.id === el.dataset.id); if (!c) return; c.outstanding = 0; commit(true); toast('Bill marked paid. Not counted as spending.'); },
   renewed: el => { const p = S.pols.find(x => x.id === el.dataset.id); if (!p) return; p.renewal = addMonthsTo(p.renewal || today(), 12); commit(true); toast('Next renewal ' + dlabel(p.renewal)); },
   snap: () => { const s = {d: today(), a: assetsTotal(), l: liabTotal()}; S.snaps = S.snaps.filter(x => x.d !== s.d); S.snaps.push(s); S.snaps.sort((a, b) => a.d.localeCompare(b.d)); commit(true); toast('Snapshot saved'); },
-  ...EXPORTS, ...IMPORT_ACT, ...REPORT_ACT
+  ...EXPORTS, ...IMPORT_ACT, ...REPORT_ACT, ...ACCT_ACT
 };
 const EDIT = {'data-edit-tx': id => openTx({id}), 'data-edit-cat': id => openCat(id), 'data-edit-goal': id => openGoal(id), 'data-edit-loan': id => openLoan(id), 'data-edit-card': id => openCard(id), 'data-edit-pol': id => openPol(id), 'data-edit-asset': id => openAsset(id)};
 
@@ -1163,7 +1705,10 @@ document.addEventListener('click', e => {
   const a = t.closest('[data-act]'); if (a) { const fn = ACT[a.dataset.act]; if (fn && !a.disabled) fn(a); return; }
   for (const k in EDIT) { const el = t.closest('[' + k + ']'); if (el) { EDIT[k](el.getAttribute(k)); return; } }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { UI.q = e.target.value; $('#txlist').innerHTML = txList(); } });
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { UI.q = e.target.value; $('#txlist').innerHTML = txList(); }
+  if (e.target.id === 'f-amt') { const el = $('#amt-sum'); if (el) el.textContent = e.target.value.includes('+') ? '= ' + inr(sumExpr(e.target.value)) : ''; }
+});
 document.addEventListener('change', e => {
   if (e.target.id === 'imp' && e.target.files[0]) { importFile(e.target.files[0]); e.target.value = ''; }
   if (e.target.id === 'stmt' && e.target.files[0]) { startImport(e.target.files[0]); e.target.value = ''; }
@@ -1179,7 +1724,9 @@ document.addEventListener('keydown', e => {
 });
 window.addEventListener('popstate', () => {
   if (BACKING) { BACKING = false; return; }
-  if (SHEET_H) { SHEET_H = false; closeSheet(); }
+  if (SHEET_H) { SHEET_H = false; closeSheet(); return; }
+  const t = location.hash.slice(1) || 'home';
+  if (VIEWS[t] && t !== UI.tab) { UI.tab = t; UI.q = ''; render(); window.scrollTo(0, 0); }
 });
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) { UI.tab = t; UI.q = ''; render(); } });
 $('#fab').addEventListener('click', () => openTx({}));
@@ -1188,12 +1735,16 @@ $('#fab').addEventListener('click', () => openTx({}));
 (function boot() {
   const had = loadLocal();
   S = had || sampleState();
+  if (!S.del) S.del = {};
+  seedFP(); initDevice();
+  if (srvActive()) loadDirty();
   const h = location.hash.slice(1); if (VIEWS[h]) UI.tab = h;
   setSync('local'); render();
   if (!had) cacheLocal();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-  connect();
+  connect(); initSync();
   if (/[?&]add=1\b/.test(location.search)) openTx({});
+  else if (!had && window.__standalone && !srvActive()) setTimeout(() => { if ($('#ov').hidden) openSetup(true); }, 450);
 })();
 </script>
 

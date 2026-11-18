@@ -93,23 +93,24 @@ VIEWS.wealth = () => {
 };
 
 VIEWS.prefs = () => {
-  const tx = taxNew(+S.me.gross || 0), r = S.rules;
+  const tx = taxNew(+S.me.gross || 0), r = S.rules, synced = srvActive() || !!dbc;
   return `
   <div class="grid2">
   <section class="card"><div class="sec" style="margin:0"><span class="lbl">You</span><button class="btn sm" data-act="editme">Edit</button></div>
-    ${kv([['Name', esc(S.me.name || '–')], ['Gross salary a year', inr(S.me.gross)], ['Take-home a month', inr(S.me.takeHome)]])}</section>
+    ${kv([['Name', esc(S.me.name || '–')], ['Gross salary a year', inr(S.me.gross)], ['Take-home a month', inr(S.me.takeHome)], ['Salary credited on', 'day ' + (S.me.salaryDay || 1)]])}</section>
+  ${accountCard()}
+  <section class="card"><div class="lbl">Your data</div>
+    <div class="sub" style="margin-top:.375rem">Exports are made on this device, so they work offline.</div>
+    <div class="acts"><button class="btn sm pri" data-act="report">Share report</button><button class="btn sm" data-act="exp-json">Backup (JSON)</button><button class="btn sm" data-act="exp-tx">Transactions (CSV)</button><button class="btn sm" data-act="exp-goals">Goals (CSV)</button><button class="btn sm" data-act="exp-debts">Debts (CSV)</button><button class="btn sm" data-act="exp-cover">Insurance (CSV)</button></div>
+    <div class="acts"><label class="btn sm" for="stmt" style="cursor:pointer">Import statement (CSV)</label><button class="btn sm" data-act="imp-rules">Category rules</button><label class="btn sm" for="imp" style="cursor:pointer">Restore from backup</label><input id="imp" type="file" accept=".json,application/json" hidden>${S.sample ? '<button class="btn sm" data-act="fresh">Clear example data</button>' : ''}</div></section>
+  ${deviceCard()}
   <section class="card"><div class="lbl">Income tax estimate</div>
     ${kv([['Standard deduction', inr(75000)], ['Taxable income', inr(tx.taxable)], ['Estimated tax a year', inr(tx.tax)], ['Per month', inr(tx.tax / 12)]])}
-    <div class="sub" style="margin-top:12px">New regime, FY 2026-27: nil up to ₹4 lakh, rebate up to ₹60,000 when taxable income is ₹12 lakh or less. Salary only; confirm with a CA.</div></section>
+    <div class="sub" style="margin-top:.75rem">New regime, FY 2026-27: nil up to ₹4 lakh, rebate up to ₹60,000 when taxable income is ₹12 lakh or less. Salary only; confirm with a CA.</div></section>
   <section class="card"><div class="sec" style="margin:0"><span class="lbl">Rules of thumb</span><button class="btn sm" data-act="editrules">Edit</button></div>
     ${kv([['Needs / wants / savings', pct(r.needs) + ' / ' + pct(r.wants) + ' / ' + pct(r.save)], ['EMIs at most', pct(r.emi) + ' of take-home'], ['Card usage: watch / high', pct(r.utilWatch) + ' / ' + pct(r.utilHigh)], ['Danger zone above', pct(r.danger) + ' of a limit'], ['Emergency fund', (S.efMonths || 6) + ' months of needs']])}</section>
-  <section class="card"><div class="lbl">Your data</div>
-    <div class="sub" style="margin-top:6px">${dbc ? 'Saved to your private space and synced across your devices. Only you can read it.' : 'Saved on this device only. Export a backup now and then.'}</div>
-    <div class="acts"><button class="btn sm pri" data-act="report">Share report</button><button class="btn sm" data-act="exp-json">Backup (JSON)</button><button class="btn sm" data-act="exp-tx">Transactions (CSV)</button><button class="btn sm" data-act="exp-goals">Goals (CSV)</button><button class="btn sm" data-act="exp-debts">Debts (CSV)</button><button class="btn sm" data-act="exp-cover">Insurance (CSV)</button></div>
-    <div class="acts"><label class="btn sm" for="stmt" style="cursor:pointer">Import statement (CSV)</label><button class="btn sm" data-act="imp-rules">Category rules</button><label class="btn sm" for="imp" style="cursor:pointer">Restore from backup</label><input id="imp" type="file" accept=".json,application/json" hidden></div></section>
-  <section class="card"><div class="lbl">Shortcuts</div>
-    ${kv([['Add a transaction', '<kbd>N</kbd>'], ['Switch section', '<kbd>1</kbd>–<kbd>9</kbd>'], ['Search activity', '<kbd>/</kbd>'], ['Close a sheet', '<kbd>Esc</kbd>']])}
-</section>
-  <section class="card danger"><div class="lbl">Danger zone</div><div class="sub" style="margin-top:6px">Deletes every entry, loan, card, policy and goal${dbc ? ', including your synced copy' : ''}. Export a backup first.</div><div class="acts"><button class="btn sm dng" data-act="wipe">Delete all my data</button></div></section>
+  <section class="card desk"><div class="lbl">Shortcuts</div>
+    ${kv([['Add a transaction', '<kbd>N</kbd>'], ['Switch section', '<kbd>1</kbd>–<kbd>9</kbd>'], ['Search activity', '<kbd>/</kbd>'], ['Close a sheet', '<kbd>Esc</kbd>']])}</section>
+  <section class="card danger"><div class="lbl">Danger zone</div><div class="sub" style="margin-top:.375rem">Deletes every entry, loan, card, policy and goal${synced ? ', including your synced copy' : ''}. Export a backup first.</div><div class="acts"><button class="btn sm dng" data-act="wipe">Delete all my data</button></div></section>
   </div>`;
 };
