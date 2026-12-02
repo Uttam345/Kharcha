@@ -58,8 +58,12 @@ curl -s -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
 ## Tests
 
 ```bash
-MONGODB_URI=mongodb://127.0.0.1:27017 npm test      # 17 integration tests against a real MongoDB-compatible server
+MONGODB_URI=mongodb://127.0.0.1:27017 npm test      # 17 API tests against a real MongoDB-compatible server, 8 start-up tests
 ```
+
+## Start-up errors
+
+`server.js` checks its settings and the database before it listens. On failure it prints one sentence and the fix, then exits with code 1, so the host's deploy log shows the cause. It never prints the password, only the cluster host. The usual causes are listed in [`../DEPLOY.md`](../DEPLOY.md#troubleshooting).
 
 ## Hosting notes
 

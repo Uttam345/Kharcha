@@ -16,7 +16,7 @@ The database password exists in one place: the API host's environment variables.
 
 **1. Database.** In [MongoDB Atlas](https://www.mongodb.com/cloud/atlas) create a free M0 cluster. Database Access: add a user with a strong password. Network Access: allow `0.0.0.0/0` (hosts like Render have no fixed IP; the password and TLS are what protect it). Connect > Drivers > copy the `mongodb+srv://…` string and put your password in it.
 
-**2. API.** Push this folder to a private GitHub repository. On [Render](https://render.com): New > Blueprint > pick the repository (`render.yaml` is included). Paste the Atlas string when it asks for `MONGODB_URI`. Wait for it to go live and note the address, for example `https://kharcha-api.onrender.com`. Open `/api/health`; you should see `{"ok":true,…}`.
+**2. API.** Push this folder to a private GitHub repository. On [Render](https://render.com): New > Blueprint > pick the repository (`render.yaml` is included). Paste the Atlas string when it asks for `MONGODB_URI`. Wait for it to go live and note the address, for example `https://kharcha-api.onrender.com`. Open `/api/health`; you should see `{"ok":true,…}`. A private repository needs the Render GitHub app to be given access first, and there is a no-Blueprint route too: see [DEPLOY.md](DEPLOY.md), which also lists what each start-up error means.
 
 Any other host works the same way: set the variables from `backend/.env.example` and run `node server.js`. A `Dockerfile` is in `backend/`.
 
