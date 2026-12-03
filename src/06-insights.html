@@ -69,6 +69,6 @@ VIEWS.insights = () => {
       ${top.map(t => `<div class="row click" data-edit-tx="${t.id}"><div class="grow"><div class="t">${esc(t.note || catName(t))}</div><div class="sub">${esc(catName(t))} · ${dlabel(t.d)}</div></div><div class="amt">${inr(t.amt)}</div></div>`).join('') || '<div class="empty">No expenses this month.</div>'}</section>
   </div>
   <section class="card"><div class="lbl">Where it went · vs ${mlabel(addM(m, -1))}</div>
-    ${rows.map(r => `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px"><div class="t">${esc(r.name)}</div><div class="amt">${inr(r.cur)} <span class="muted">${chg(r)}</span></div></div>${bar(r.cur / maxC, '')}</div>`).join('') || '<div class="empty">Nothing spent yet this month.</div>'}</section>
+    ${rows.map(r => `<div class="row" style="display:block"><div class="split"><div class="t">${esc(r.name)}</div><div class="amt">${inr(r.cur)} <span class="muted">${chg(r)}</span></div></div>${bar(r.cur / maxC, '')}</div>`).join('') || '<div class="empty">Nothing spent yet this month.</div>'}</section>
   <section class="card"><div class="lbl">Send to someone</div><div class="sub" style="margin-top:6px">${mlabel(m)} as a report anyone can open, or a spreadsheet summary. You choose what goes in.</div><div class="acts"><button class="btn sm pri" data-act="report">Share report</button></div></section>`;
 };

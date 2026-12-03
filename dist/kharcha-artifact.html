@@ -15,7 +15,7 @@
   --good:var(--c-save); --warn:var(--c-over); --serious:var(--c-over); --crit:var(--c-danger);
   --r:1.25rem;
   --sat:var(--safe-area-inset-top,env(safe-area-inset-top,0px)); --sab:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)); --sal:var(--safe-area-inset-left,env(safe-area-inset-left,0px)); --sar:var(--safe-area-inset-right,env(safe-area-inset-right,0px));
-  --nav:4rem; --col:44rem;
+  --nav:4rem; --col:44rem; --rail:0px;
   --font:'Plus Jakarta Sans','Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --num:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   color-scheme:dark;
@@ -27,7 +27,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 .9375rem/1.5 var(--
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow-wrap:break-word;
   padding-left:var(--sal);padding-right:var(--sar)}
 input,textarea,select,.sel{-webkit-user-select:text;user-select:text}
-#app{max-width:var(--col);margin:0 auto;min-height:100vh;min-height:100dvh}
+#app{max-width:var(--col);margin:0 auto;min-height:100vh;min-height:100dvh;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{touch-action:manipulation}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -45,6 +45,9 @@ button{touch-action:manipulation}
 html[data-fz=big] .sync,html:not([data-tab=home]) .sync{font-size:0;gap:0;min-width:2.75rem;justify-content:center}
 html[data-fz=big] .sync::before,html:not([data-tab=home]) .sync::before{width:.625rem;height:.625rem}
 @media(max-width:340px){.sync{font-size:0;gap:0;min-width:2.75rem;justify-content:center}.sync::before{width:.625rem;height:.625rem}}
+/* narrow screens (and large text on them): the title wins the space; the sync dot only shows when something needs attention */
+@media(max-width:23rem){.appbar{gap:.25rem;padding-left:.5rem;padding-right:.5rem}.sync{min-width:2.75rem;padding:0}.avatar{width:2.5rem;height:2.5rem}html[data-fz=big] .sync:not([data-s=error]):not([data-s=offline]){display:none}}
+.appbar .brand,.appbar .title{flex:0 1 auto}
 .sync[data-s=synced]::before{background:var(--good)}
 .sync[data-s=saving]::before,.sync[data-s=offline]::before{background:var(--warn)}
 .sync[data-s=error]::before{background:var(--crit)}
@@ -61,21 +64,25 @@ main{display:grid;gap:.875rem;padding:.25rem 1rem calc(var(--nav) + var(--sab) +
 .nav button[aria-current=page]{color:var(--ink)}
 .nav button[aria-current=page] .ic{background:var(--accent-soft);color:var(--accent)}
 .nav button:active .ic{background:var(--surface-2)}
-.fab{position:fixed;right:max(1rem,var(--sar));bottom:calc(var(--nav) + var(--sab) + 1rem);width:3.5rem;height:3.5rem;border-radius:1.25rem;border:0;background:var(--accent);color:#0d0e12;font:500 2rem/1 var(--font);cursor:pointer;box-shadow:0 .5rem 1.5rem rgba(0,0,0,.5);z-index:24;display:grid;place-items:center;padding:0 0 .15rem;transition:transform .12s}
+.fab{position:fixed;right:max(1rem,var(--sar),calc((100vw - var(--rail) - var(--col)) / 2 + 1rem));bottom:calc(var(--nav) + var(--sab) + 1rem);width:3.5rem;height:3.5rem;border-radius:1.25rem;border:0;background:var(--accent);color:#0d0e12;font:500 2rem/1 var(--font);cursor:pointer;box-shadow:0 .5rem 1.5rem rgba(0,0,0,.5);z-index:24;display:grid;place-items:center;padding:0 0 .15rem;transition:transform .12s}
 .fab:active{transform:scale(.94)}
 
 /* content */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.125rem;min-width:0}
 .lbl{font:700 .6875rem var(--font);letter-spacing:.09em;text-transform:uppercase;color:var(--ink-3)}
-.h1{font:800 clamp(2.1rem,10.5vw,3.25rem)/1.06 var(--font);letter-spacing:-.035em;margin:.5rem 0 .375rem;overflow-wrap:anywhere}
+.h1{font:800 clamp(2.1rem,10.5vw,3.25rem)/1.06 var(--font);letter-spacing:-.035em;margin:.5rem 0 .375rem;white-space:nowrap}
 .h2{font:700 1.125rem var(--font);letter-spacing:-.01em;margin:0}
-.big{font:800 1.625rem/1.15 var(--font);letter-spacing:-.025em;overflow-wrap:anywhere}
+.big{font:800 1.625rem/1.15 var(--font);letter-spacing:-.025em;white-space:nowrap}
 .muted{color:var(--ink-3)} .ink2{color:var(--ink-2)}
 .n{font-variant-numeric:tabular-nums}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:.875rem}
 @media(min-width:38rem){.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sec{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.25rem .75rem;margin:.5rem .125rem 0}
-.row{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 0;border-top:1px solid var(--line);min-width:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .75rem;padding:.75rem 0;border-top:1px solid var(--line);min-width:0}
+/* a name keeps at least 9rem; when the amount cannot fit beside it, the amount drops underneath instead of squeezing the name */
+.row>.grow{flex:1 1 9rem}
+.row>.right{flex:0 1 auto;max-width:100%;margin-left:auto}
+.split{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:.25rem .75rem}.split>.grow{flex:1 1 9rem}
 .row:first-child{border-top:0}
 .row.click{cursor:pointer;min-height:3.5rem}
 .row.click:active{background:var(--surface-2);box-shadow:0 0 0 .5rem var(--surface-2);border-radius:.5rem}
@@ -149,7 +156,7 @@ select.in{background-image:linear-gradient(45deg,transparent 50%,var(--ink-3) 50
 textarea.in{min-height:12rem;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8125rem;line-height:1.5}
 .amtbox{display:flex;align-items:center;gap:.5rem;padding:.75rem 0 .25rem}
 .amtbox span{font:700 1.875rem var(--font);color:var(--ink-3)}
-.amtbox input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font:800 2.75rem var(--font);letter-spacing:-.03em}
+.amtbox input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--ink);font:800 clamp(1.75rem,11.5vw,2.75rem) var(--font);letter-spacing:-.03em}
 .amtbox .plus{flex:none;width:2.75rem;height:2.75rem;border-radius:.875rem;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:600 1.375rem var(--font);cursor:pointer;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:.5rem}
 .chip{min-height:2.5rem;border:1px solid var(--line-2);background:transparent;color:var(--ink-2);font:600 .8125rem var(--font);padding:0 .875rem;border-radius:999px;cursor:pointer}
@@ -162,7 +169,7 @@ textarea.in{min-height:12rem;font-family:ui-monospace,Menlo,Consolas,monospace;f
 .hint{font-size:.75rem;color:var(--ink-3);margin-top:.25rem}
 
 /* sheets */
-.ov{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,6,9,.72);padding-bottom:var(--kb,0px)}
+.ov{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,6,9,.72);padding:0 var(--sar) var(--kb,0px) var(--sal)}
 .sheet{width:100%;max-width:30rem;max-height:calc(100vh - var(--sat) - 1rem - var(--kb,0px));max-height:calc(100dvh - var(--sat) - 1rem - var(--kb,0px));overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);border-bottom:0;border-radius:1.5rem 1.5rem 0 0;padding:.5rem 1.25rem 0;animation:rise .18s ease-out}
 .sheet .grab{width:2.5rem;height:.25rem;border-radius:999px;background:var(--line-2);margin:0 auto .5rem}
 .sheet .hd{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
@@ -179,7 +186,23 @@ svg .cur{fill:var(--ink-2)}
 .kv dt{color:var(--ink-3)} .kv dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
 kbd{font:600 .6875rem var(--num);background:var(--surface-2);border:1px solid var(--line-2);border-radius:6px;padding:1px 6px;color:var(--ink-2)}
 @media(hover:none),(pointer:coarse){.desk{display:none}}
-@media(max-width:23rem){.card{padding:1rem}.nav button{font-size:.625rem}}
+@media(max-width:23rem){.card{padding:1rem}}
+@media(max-width:20rem){.nav button{font-size:.625rem}}
+/* keep the field being typed in clear of the sticky action bar */
+.sheet .in,.sheet .amtbox,.sheet .chips,.sheet .seg{scroll-margin:1rem 0 6rem}
+/* short screens (keyboard open, landscape): give the fields the room */
+@media(max-height:34rem){.sheet{padding-top:.25rem}.sheet .grab{display:none}.sheet .acts{margin-top:.75rem;padding-top:.5rem;padding-bottom:calc(.5rem + var(--sab))}.sheet .acts .btn{min-height:2.5rem}.amtbox{padding-top:.25rem}.amtbox input{font-size:2rem}.amtbox span{font-size:1.5rem}.f{margin-top:.625rem}}
+/* wide or landscape: the bottom bar becomes a rail on the left, the column stays centred */
+@media(min-width:52rem),(orientation:landscape) and (max-height:34rem){
+  :root{--rail:5.25rem}
+  body{padding-left:calc(var(--sal) + var(--rail))}
+  .nav{top:0;right:auto;bottom:0;width:calc(var(--rail) + var(--sal));border-top:0;border-right:1px solid var(--line);padding:var(--sat) 0 var(--sab) var(--sal)}
+  .nav-in{height:100%;max-width:none;display:flex;flex-direction:column;justify-content:safe center;gap:.25rem;padding:0 .25rem;overflow-y:auto;scrollbar-width:none}
+  .nav button{flex:1 0 auto;min-height:3rem;max-height:4.5rem}
+  main{padding-bottom:calc(var(--sab) + 5.5rem)}
+  .fab{bottom:calc(var(--sab) + 1rem)}
+  .toast{bottom:calc(var(--sab) + 1rem);left:calc(50% + var(--rail) / 2)}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <div id="app">
@@ -446,7 +469,7 @@ const assetsTotal = () => S.assets.reduce((a, x) => a + (+x.value || 0), 0);
 const liabTotal = () => S.loans.reduce((a, l) => a + (+l.principal || 0), 0) + S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0);
 
 /* ---------- shell: bottom navigation + routing ---------- */
-const APP_V = '2.0';
+const APP_V = '2.1';
 const ICONS = {
   home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V19h12v-8.5"/>',
   activity: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="18" r=".9"/>',
@@ -483,7 +506,20 @@ function render() {
   drawNav(); drawBar();
   const note = S.sample && (UI.tab === 'home' || UI.tab === 'prefs') ? `<div class="note"><span>Example data. Make it yours.</span><button class="btn sm pri" data-act="setup">Set up</button></div>` : '';
   $('#main').innerHTML = note + (VIEWS[UI.tab] || VIEWS.home)();
+  fitNums();
 }
+/* Big figures stay on one line and shrink to fit their card, so a long amount is never split mid-number. */
+function fitNums() {
+  for (const el of document.querySelectorAll('.h1,.big')) {
+    el.style.fontSize = '';
+    const box = el.closest('.card') || el.parentElement, c = getComputedStyle(box);
+    const avail = box.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    let fs = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 6 && avail > 0 && el.scrollWidth > avail + 1 && fs > 14; i++) { fs = Math.max(14, fs * avail / el.scrollWidth * .98); el.style.fontSize = fs + 'px'; }
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(fitNums));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNums);
 function go(tab) {
   if (!VIEWS[tab]) tab = 'home';
   UI.tab = tab; UI.q = '';
@@ -556,7 +592,7 @@ VIEWS.home = () => {
     </section>
   </div>
   <section class="card"><div class="sec" style="margin:0 0 .25rem"><span class="lbl">Goals</span><button class="btn sm" data-go="goals">All goals</button></div>
-    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:.75rem"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:.5rem">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
+    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div class="split"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:.5rem">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
   </section>
   <section class="card"><div class="lbl">Spending · last 6 months</div><div style="margin-top:.625rem">${spendChart()}</div></section>`;
 };
@@ -616,7 +652,7 @@ VIEWS.goals = () => {
   const cards = S.goals.map(g => {
     const i = goalInfo(g);
     const when = i.date ? 'by ' + dlabel(i.date) : 'no deadline';
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div class="grow"><div class="t">${esc(g.name)}</div><div class="sub">${when}${g.link ? ' · target set automatically' : ''}</div></div>${pill(i.status, PILL[i.status])}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(g.name)}</div><div class="sub">${when}${g.link ? ' · target set automatically' : ''}</div></div>${pill(i.status, PILL[i.status])}</div>
       <div class="big n" style="margin-top:10px">${inr(i.saved)}${i.target ? ` <span class="muted" style="font-size:15px;font-weight:600">of ${inr(i.target)}</span>` : ''}</div>${i.target ? bar(i.p, 'sav') : ''}
       <div class="sub" style="margin-top:8px">${i.needed !== null && i.target ? `needs ${inr(i.needed)}/mo · ` : ''}planned ${inr(g.monthly || 0)}/mo${goalEta(g, i)}</div>
       <div class="acts"><button class="btn sm pri" data-act="goaladd" data-id="${g.id}">+ Add money</button><button class="btn sm" data-act="goalout" data-id="${g.id}">Withdraw</button><button class="btn sm" data-edit-goal="${g.id}">Edit</button></div></section>`;
@@ -634,14 +670,14 @@ VIEWS.debts = () => {
   const totC = S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0), limC = S.cards.reduce((a, c) => a + (+c.limit || 0), 0), uC = limC ? totC / limC : 0, us = utilState(uC);
   const loans = S.loans.map(l => {
     const i = loanInfo(l);
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(l.name)}</div><div class="sub">${esc(l.lender || '')}</div></div>${i.paid ? pill('Paid this month', 'good') : i.left ? pill('EMI on the ' + l.day + 'th', '') : pill('Closed', 'good')}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(l.name)}</div><div class="sub">${esc(l.lender || '')}</div></div>${i.paid ? pill('Paid this month', 'good') : i.left ? pill('EMI on the ' + l.day + 'th', '') : pill('Closed', 'good')}</div>
       <div class="big n" style="margin-top:10px">${inr(l.principal)} <span class="muted" style="font-size:15px;font-weight:600">outstanding</span></div>
       ${kv([['EMI', inr(l.emi) + ' / month'], ['Interest rate', (l.rate * 100).toFixed(2) + '%'], ['EMIs left', i.left + (i.end ? ' · ends ' + mlabel(i.end) : '')], ['Interest still to pay', inr(i.interest)]])}
       <div class="acts"><button class="btn sm pri" data-act="emipaid" data-id="${l.id}"${i.paid || !i.left ? ' disabled' : ''}>Mark EMI paid</button><button class="btn sm" data-edit-loan="${l.id}">Edit</button></div></section>`;
   }).join('') || '<div class="card empty">No loans. Add one to see payoff dates and interest.</div>';
   const cards = S.cards.map(c => {
     const u = utilOf(c), s = utilState(u), d = c.dueDay ? daysTo(dueDate(c.dueDay)) : null;
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(c.name)}</div><div class="sub">${esc(c.bank || '')}</div></div>${pill('Usage ' + pct(u) + ' · ' + s[0], s[1])}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(c.name)}</div><div class="sub">${esc(c.bank || '')}</div></div>${pill('Usage ' + pct(u) + ' · ' + s[0], s[1])}</div>
       <div class="big n" style="margin-top:10px">${inr(c.outstanding)} <span class="muted" style="font-size:15px;font-weight:600">of ${inr(c.limit)}</span></div>${bar(u, utilTone(u))}
       ${kv([['Statement day', c.stmtDay ? c.stmtDay + 'th' : '–'], ['Next due', d === null ? '–' : dlabel(dueDate(c.dueDay)) + ' · ' + inDays(d)]])}
       <div class="acts"><button class="btn sm pri" data-act="cardpaid" data-id="${c.id}"${(+c.outstanding || 0) > 0 ? '' : ' disabled'}>Paid in full</button><button class="btn sm" data-edit-card="${c.id}">Edit</button></div></section>`;
@@ -660,7 +696,7 @@ VIEWS.cover = () => {
   const prem = S.pols.reduce((a, p) => a + (+p.premium || 0), 0), cov = S.pols.reduce((a, p) => a + (+p.cover || 0), 0), nr = nextRenewal();
   const pols = S.pols.map(p => {
     const d = p.renewal ? daysTo(p.renewal) : null;
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(p.name)}</div><div class="sub">${esc(p.insurer || '')}</div></div>${d === null ? '' : pill(d < 0 ? 'Overdue' : d <= 30 ? 'Due ' + inDays(d) : 'Renews ' + dlabel(p.renewal), d < 0 ? 'bad' : d <= 30 ? 'warn' : 'good')}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(p.name)}</div><div class="sub">${esc(p.insurer || '')}</div></div>${d === null ? '' : pill(d < 0 ? 'Overdue' : d <= 30 ? 'Due ' + inDays(d) : 'Renews ' + dlabel(p.renewal), d < 0 ? 'bad' : d <= 30 ? 'warn' : 'good')}</div>
       <div class="big n" style="margin-top:10px">${short(p.cover)} <span class="muted" style="font-size:15px;font-weight:600">cover</span></div>
       ${kv([['Premium', inr(p.premium) + ' / year'], ['Renewal', p.renewal ? dlabel(p.renewal) : '–'], ['Nominee', esc(p.nominee || '–')]])}
       <div class="acts"><button class="btn sm pri" data-act="renewed" data-id="${p.id}">Renewed</button><button class="btn sm" data-edit-pol="${p.id}">Edit</button></div></section>`;
@@ -795,7 +831,7 @@ VIEWS.insights = () => {
       ${top.map(t => `<div class="row click" data-edit-tx="${t.id}"><div class="grow"><div class="t">${esc(t.note || catName(t))}</div><div class="sub">${esc(catName(t))} · ${dlabel(t.d)}</div></div><div class="amt">${inr(t.amt)}</div></div>`).join('') || '<div class="empty">No expenses this month.</div>'}</section>
   </div>
   <section class="card"><div class="lbl">Where it went · vs ${mlabel(addM(m, -1))}</div>
-    ${rows.map(r => `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:12px"><div class="t">${esc(r.name)}</div><div class="amt">${inr(r.cur)} <span class="muted">${chg(r)}</span></div></div>${bar(r.cur / maxC, '')}</div>`).join('') || '<div class="empty">Nothing spent yet this month.</div>'}</section>
+    ${rows.map(r => `<div class="row" style="display:block"><div class="split"><div class="t">${esc(r.name)}</div><div class="amt">${inr(r.cur)} <span class="muted">${chg(r)}</span></div></div>${bar(r.cur / maxC, '')}</div>`).join('') || '<div class="empty">Nothing spent yet this month.</div>'}</section>
   <section class="card"><div class="lbl">Send to someone</div><div class="sub" style="margin-top:6px">${mlabel(m)} as a report anyone can open, or a spreadsheet summary. You choose what goes in.</div><div class="acts"><button class="btn sm pri" data-act="report">Share report</button></div></section>`;
 };
 

@@ -10,3 +10,4 @@ ios/
 .env
 .env.*
 !.env.example
+qa/out/
