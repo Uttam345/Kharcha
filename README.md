@@ -87,3 +87,14 @@ To build locally with Android Studio instead of GitHub Actions: `npx cap add and
 - **Android cloud backup.** The generated app keeps Android's default `allowBackup`. To turn that off set `android:allowBackup="false"` in `android/app/src/main/AndroidManifest.xml` after `cap add`.
 - **HTTPS only.** The app refuses a plain `http://` API address (except localhost), and Android blocks it anyway.
 - **App id.** `app.kharcha`. Change it in `capacitor.config.json` before the first install if you want your own.
+
+## Layout checks
+
+`qa/layout-audit.js` opens every screen and sheet of the built app in Chromium under Android-like conditions (six screen sizes from a 280 px foldable cover screen to a tablet, display-cutout and navigation-bar insets, text scale 1 to 1.5, landscape, and a stress data set with long names and very large amounts) and fails on overflow, clipped text or numbers, overlapping elements, content under the system bars or behind the bottom bar, and unreachable buttons.
+
+```bash
+npm run build && npm i --no-save playwright && npx playwright install chromium
+node qa/layout-audit.js --quick      # a few minutes; ONLY=phone360 FZ=1 --shots keeps screenshots in qa/out/
+```
+
+It cannot replace a phone: the real keyboard, WebView and system bars are only approximated. Known edge: at 320 px width, 150 % text and the keyboard open, the first field of the sign-in sheet can sit partly below the fold until you scroll.

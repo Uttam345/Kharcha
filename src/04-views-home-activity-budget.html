@@ -56,7 +56,7 @@ VIEWS.home = () => {
     </section>
   </div>
   <section class="card"><div class="sec" style="margin:0 0 .25rem"><span class="lbl">Goals</span><button class="btn sm" data-go="goals">All goals</button></div>
-    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div style="display:flex;justify-content:space-between;gap:.75rem"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:.5rem">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
+    ${S.goals.slice(0, 4).map(g => { const i = goalInfo(g); return `<div class="row" style="display:block"><div class="split"><div class="t">${esc(g.name)}</div><div class="amt">${short(i.saved)}${i.target ? ` <span class="muted">/ ${short(i.target)}</span>` : ''}</div></div>${i.target ? bar(i.p, 'sav') : ''}<div style="margin-top:.5rem">${pill(i.status, PILL[i.status])}</div></div>`; }).join('') || '<div class="empty">No goals yet.</div>'}
   </section>
   <section class="card"><div class="lbl">Spending · last 6 months</div><div style="margin-top:.625rem">${spendChart()}</div></section>`;
 };

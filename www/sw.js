@@ -1,5 +1,5 @@
 /* Kharcha service worker: cache the app shell so it opens offline. Version is the content hash from build.mjs. */
-const V = 'kharcha-5578114272';
+const V = 'kharcha-881f41aa19';
 const SHELL = [
  "./",
  "index.html",

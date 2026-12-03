@@ -75,7 +75,7 @@ const assetsTotal = () => S.assets.reduce((a, x) => a + (+x.value || 0), 0);
 const liabTotal = () => S.loans.reduce((a, l) => a + (+l.principal || 0), 0) + S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0);
 
 /* ---------- shell: bottom navigation + routing ---------- */
-const APP_V = '2.0';
+const APP_V = '2.1';
 const ICONS = {
   home: '<path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V19h12v-8.5"/>',
   activity: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="18" r=".9"/>',
@@ -112,7 +112,20 @@ function render() {
   drawNav(); drawBar();
   const note = S.sample && (UI.tab === 'home' || UI.tab === 'prefs') ? `<div class="note"><span>Example data. Make it yours.</span><button class="btn sm pri" data-act="setup">Set up</button></div>` : '';
   $('#main').innerHTML = note + (VIEWS[UI.tab] || VIEWS.home)();
+  fitNums();
 }
+/* Big figures stay on one line and shrink to fit their card, so a long amount is never split mid-number. */
+function fitNums() {
+  for (const el of document.querySelectorAll('.h1,.big')) {
+    el.style.fontSize = '';
+    const box = el.closest('.card') || el.parentElement, c = getComputedStyle(box);
+    const avail = box.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+    let fs = parseFloat(getComputedStyle(el).fontSize);
+    for (let i = 0; i < 6 && avail > 0 && el.scrollWidth > avail + 1 && fs > 14; i++) { fs = Math.max(14, fs * avail / el.scrollWidth * .98); el.style.fontSize = fs + 'px'; }
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(fitNums));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitNums);
 function go(tab) {
   if (!VIEWS[tab]) tab = 'home';
   UI.tab = tab; UI.q = '';

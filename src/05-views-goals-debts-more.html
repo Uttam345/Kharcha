@@ -6,7 +6,7 @@ VIEWS.goals = () => {
   const cards = S.goals.map(g => {
     const i = goalInfo(g);
     const when = i.date ? 'by ' + dlabel(i.date) : 'no deadline';
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start"><div class="grow"><div class="t">${esc(g.name)}</div><div class="sub">${when}${g.link ? ' · target set automatically' : ''}</div></div>${pill(i.status, PILL[i.status])}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(g.name)}</div><div class="sub">${when}${g.link ? ' · target set automatically' : ''}</div></div>${pill(i.status, PILL[i.status])}</div>
       <div class="big n" style="margin-top:10px">${inr(i.saved)}${i.target ? ` <span class="muted" style="font-size:15px;font-weight:600">of ${inr(i.target)}</span>` : ''}</div>${i.target ? bar(i.p, 'sav') : ''}
       <div class="sub" style="margin-top:8px">${i.needed !== null && i.target ? `needs ${inr(i.needed)}/mo · ` : ''}planned ${inr(g.monthly || 0)}/mo${goalEta(g, i)}</div>
       <div class="acts"><button class="btn sm pri" data-act="goaladd" data-id="${g.id}">+ Add money</button><button class="btn sm" data-act="goalout" data-id="${g.id}">Withdraw</button><button class="btn sm" data-edit-goal="${g.id}">Edit</button></div></section>`;
@@ -24,14 +24,14 @@ VIEWS.debts = () => {
   const totC = S.cards.reduce((a, c) => a + (+c.outstanding || 0), 0), limC = S.cards.reduce((a, c) => a + (+c.limit || 0), 0), uC = limC ? totC / limC : 0, us = utilState(uC);
   const loans = S.loans.map(l => {
     const i = loanInfo(l);
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(l.name)}</div><div class="sub">${esc(l.lender || '')}</div></div>${i.paid ? pill('Paid this month', 'good') : i.left ? pill('EMI on the ' + l.day + 'th', '') : pill('Closed', 'good')}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(l.name)}</div><div class="sub">${esc(l.lender || '')}</div></div>${i.paid ? pill('Paid this month', 'good') : i.left ? pill('EMI on the ' + l.day + 'th', '') : pill('Closed', 'good')}</div>
       <div class="big n" style="margin-top:10px">${inr(l.principal)} <span class="muted" style="font-size:15px;font-weight:600">outstanding</span></div>
       ${kv([['EMI', inr(l.emi) + ' / month'], ['Interest rate', (l.rate * 100).toFixed(2) + '%'], ['EMIs left', i.left + (i.end ? ' · ends ' + mlabel(i.end) : '')], ['Interest still to pay', inr(i.interest)]])}
       <div class="acts"><button class="btn sm pri" data-act="emipaid" data-id="${l.id}"${i.paid || !i.left ? ' disabled' : ''}>Mark EMI paid</button><button class="btn sm" data-edit-loan="${l.id}">Edit</button></div></section>`;
   }).join('') || '<div class="card empty">No loans. Add one to see payoff dates and interest.</div>';
   const cards = S.cards.map(c => {
     const u = utilOf(c), s = utilState(u), d = c.dueDay ? daysTo(dueDate(c.dueDay)) : null;
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(c.name)}</div><div class="sub">${esc(c.bank || '')}</div></div>${pill('Usage ' + pct(u) + ' · ' + s[0], s[1])}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(c.name)}</div><div class="sub">${esc(c.bank || '')}</div></div>${pill('Usage ' + pct(u) + ' · ' + s[0], s[1])}</div>
       <div class="big n" style="margin-top:10px">${inr(c.outstanding)} <span class="muted" style="font-size:15px;font-weight:600">of ${inr(c.limit)}</span></div>${bar(u, utilTone(u))}
       ${kv([['Statement day', c.stmtDay ? c.stmtDay + 'th' : '–'], ['Next due', d === null ? '–' : dlabel(dueDate(c.dueDay)) + ' · ' + inDays(d)]])}
       <div class="acts"><button class="btn sm pri" data-act="cardpaid" data-id="${c.id}"${(+c.outstanding || 0) > 0 ? '' : ' disabled'}>Paid in full</button><button class="btn sm" data-edit-card="${c.id}">Edit</button></div></section>`;
@@ -50,7 +50,7 @@ VIEWS.cover = () => {
   const prem = S.pols.reduce((a, p) => a + (+p.premium || 0), 0), cov = S.pols.reduce((a, p) => a + (+p.cover || 0), 0), nr = nextRenewal();
   const pols = S.pols.map(p => {
     const d = p.renewal ? daysTo(p.renewal) : null;
-    return `<section class="card"><div style="display:flex;justify-content:space-between;gap:12px"><div class="grow"><div class="t">${esc(p.name)}</div><div class="sub">${esc(p.insurer || '')}</div></div>${d === null ? '' : pill(d < 0 ? 'Overdue' : d <= 30 ? 'Due ' + inDays(d) : 'Renews ' + dlabel(p.renewal), d < 0 ? 'bad' : d <= 30 ? 'warn' : 'good')}</div>
+    return `<section class="card"><div class="split"><div class="grow"><div class="t">${esc(p.name)}</div><div class="sub">${esc(p.insurer || '')}</div></div>${d === null ? '' : pill(d < 0 ? 'Overdue' : d <= 30 ? 'Due ' + inDays(d) : 'Renews ' + dlabel(p.renewal), d < 0 ? 'bad' : d <= 30 ? 'warn' : 'good')}</div>
       <div class="big n" style="margin-top:10px">${short(p.cover)} <span class="muted" style="font-size:15px;font-weight:600">cover</span></div>
       ${kv([['Premium', inr(p.premium) + ' / year'], ['Renewal', p.renewal ? dlabel(p.renewal) : '–'], ['Nominee', esc(p.nominee || '–')]])}
       <div class="acts"><button class="btn sm pri" data-act="renewed" data-id="${p.id}">Renewed</button><button class="btn sm" data-edit-pol="${p.id}">Edit</button></div></section>`;
